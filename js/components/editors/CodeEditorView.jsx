@@ -9,6 +9,62 @@ import { DiffReviewPane, monacoLanguageOf } from './DiffReviewPane.jsx';
 import { DIAGRAM_TYPES } from '../../config.js';
 import { Button } from '../common.jsx';
 import { hasTemplates, getStarterCode, getBlankCode } from '../../notations.js';
+import { MarkdownToolbar } from '../markdown/MarkdownToolbar.jsx';
+import { LazyPanel, lazyNamed } from '../LazyPanel.jsx';
+import { toggleTaskAt } from '../../markdown/format.js';
+
+// The Markdown preview brings in the Markdown parser, highlighting and maths, so it loads the
+// first time someone opens a Markdown document
+const MarkdownPreview = lazyNamed(() => import('../markdown/MarkdownPreview.jsx'), 'MarkdownPreview');
+
+const LAYOUT_STORAGE_KEY = 'universal_markdown_layout';
+const readLayout = () => {
+    try {
+        const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
+        if (['write', 'split', 'read'].includes(saved)) return saved;
+    } catch (e) { /* storage blocked: use the default */ }
+    return 'split';
+};
+
+// Prose wraps at the pane's edge; diagram code keeps long lines and the minimap
+const PROSE_OPTIONS = { wordWrap: 'on', minimap: { enabled: false }, wrappingIndent: 'same', renderLineHighlight: 'line', quickSuggestions: false };
+const CODE_OPTIONS = { wordWrap: 'off', minimap: { enabled: true, scale: 0.75 }, wrappingIndent: 'none', renderLineHighlight: 'all', quickSuggestions: true };
+
+/**
+ * Keep the preview level with the editor while the writer scrolls the editor: the block that
+ * starts at the editor's top line moves to the top of the preview, and positions between two
+ * blocks are blended in proportion.
+ */
+const syncPreviewToEditor = (editor, scroller) => {
+    if (!editor || !scroller) return;
+    const top = editor.getScrollTop();
+    const model = editor.getModel();
+    if (!model) return;
+    if (top <= 0) { scroller.scrollTop = 0; return; }
+    const maxEditor = editor.getScrollHeight() - editor.getLayoutInfo().height;
+    if (top >= maxEditor - 1) { scroller.scrollTop = scroller.scrollHeight; return; }
+
+    const first = editor.getVisibleRanges()[0]?.startLineNumber || 1;
+    const lineTop = editor.getTopForLineNumber(first);
+    const nextTop = editor.getTopForLineNumber(Math.min(first + 1, model.getLineCount()));
+    const line = first + (nextTop > lineTop ? (top - lineTop) / (nextTop - lineTop) : 0);
+
+    const base = scroller.getBoundingClientRect().top - scroller.scrollTop;
+    const marks = [...scroller.querySelectorAll('[data-line]')]
+        .map(el => ({ line: Number(el.getAttribute('data-line')), y: el.getBoundingClientRect().top - base }))
+        .filter(m => m.line > 0)
+        .sort((a, b) => a.line - b.line || a.y - b.y);
+    if (!marks.length) return;
+    let before = { line: 1, y: 0 };
+    let after = null;
+    for (const m of marks) {
+        if (m.line <= line) before = m;
+        else { after = m; break; }
+    }
+    const end = after || { line: model.getLineCount() + 1, y: scroller.scrollHeight };
+    const share = end.line > before.line ? (line - before.line) / (end.line - before.line) : 0;
+    scroller.scrollTop = before.y + (end.y - before.y) * Math.min(Math.max(share, 0), 1) - 24;
+};
 
 export const CodeEditorView = ({
     textInput,
@@ -49,6 +105,17 @@ export const CodeEditorView = ({
     const [isFixing, setIsFixing] = useState(false);
     // The result of the last Fix attempt, shown in the preview's error panel: { tone, text }
     const [fixMessage, setFixMessage] = useState(null);
+
+    // Markdown: which panes show, the loaded Monaco editor (for shortcuts and scroll sync), and the preview's scroller
+    const isMarkdown = diagramType === 'markdown';
+    const [layout, setLayoutState] = useState(readLayout);
+    const [monacoEditor, setMonacoEditor] = useState(null);
+    const previewScrollRef = useRef(null);
+    const setLayout = useCallback((next) => {
+        setLayoutState(next);
+        try { localStorage.setItem(LAYOUT_STORAGE_KEY, next); } catch (e) { /* storage blocked */ }
+    }, []);
+    const mdLayout = isMarkdown ? layout : 'split';
 
     // A new error, or a new diagram, makes the last Fix message out of date
     useEffect(() => { setFixMessage(null); }, [previewError, diagramType]);
@@ -130,6 +197,33 @@ export const CodeEditorView = ({
         }
     };
 
+    // While the writer scrolls the editor in the split layout, the preview follows
+    useEffect(() => {
+        if (!isMarkdown || mdLayout !== 'split' || !monacoEditor) return undefined;
+        let frame = 0;
+        const sub = monacoEditor.onDidScrollChange((e) => {
+            if (!e.scrollTopChanged) return;
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => syncPreviewToEditor(monacoEditor, previewScrollRef.current));
+        });
+        return () => { cancelAnimationFrame(frame); sub.dispose(); };
+    }, [isMarkdown, mdLayout, monacoEditor]);
+
+    // Show a line of the document in the editor; from the Read layout, bring the editor back first
+    const goToMarkdownLine = useCallback((line) => {
+        if (mdLayout === 'read') setLayout('split');
+        // The editor may have been hidden, so it lays itself out before it moves
+        requestAnimationFrame(() => requestAnimationFrame(() => editorRef.current?.revealLine?.(line)));
+    }, [mdLayout, setLayout]);
+
+    // Tick a task box in the preview: the edit goes through the editor, so Ctrl+Z undoes it
+    const toggleTask = useCallback((line) => {
+        const next = toggleTaskAt(textInput, line);
+        if (next === textInput) return;
+        if (editorRef.current?.applyEdits) editorRef.current.applyEdits(next);
+        else setTextInput(next);
+    }, [textInput, setTextInput]);
+
     const withTemplates = hasTemplates(diagramType);
     const blankCode = getBlankCode(diagramType);
     const typeLabel = DIAGRAM_TYPES[diagramType]?.label || diagramType;
@@ -142,10 +236,19 @@ export const CodeEditorView = ({
         else setTextInput(getStarterCode(diagramType));
     };
 
+    // In the Markdown Write and Read layouts one pane fills the space; the editor stays mounted to keep its undo history
+    const editorPaneClass = mdLayout === 'read' ? 'hidden'
+        : mdLayout === 'write' ? 'flex-1 min-h-0'
+            : 'h-1/2 md:h-auto md:w-1/2 border-b md:border-b-0 md:border-r border-slate-200';
+
     return (
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row z-10 relative">
+        <div className="flex-1 min-h-0 min-w-0 flex flex-col z-10 relative">
+        {isMarkdown && (
+            <MarkdownToolbar editorRef={editorRef} editor={monacoEditor} readOnly={readOnly} layout={mdLayout} onLayoutChange={setLayout} />
+        )}
+        <div className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row relative">
             {/* Editor Panel: beside the preview from tablet width up, above the preview on a phone */}
-            <div className="h-1/2 md:h-auto md:w-1/2 min-w-0 overflow-hidden flex flex-col border-b md:border-b-0 md:border-r border-slate-200 relative bg-white">
+            <div className={`${editorPaneClass} min-w-0 overflow-hidden flex flex-col relative bg-white`}>
                 {!readOnly && diagramType === 'plantuml' && (
                     <PlantUmlToolbar 
                         detectedModel={detectedModel} 
@@ -169,6 +272,8 @@ export const CodeEditorView = ({
                         language={monacoLanguageOf(diagramType)}
                         onCursorChange={(line, col) => setCursorPos({ line, col })}
                         readOnly={readOnly}
+                        options={isMarkdown ? PROSE_OPTIONS : CODE_OPTIONS}
+                        onReady={setMonacoEditor}
                     />
                 </div>
                 <div className="flex-none h-7 px-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
@@ -211,7 +316,7 @@ export const CodeEditorView = ({
                             <span className="mx-auto mb-4 w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center" aria-hidden="true">
                                 <i className="fas fa-code"></i>
                             </span>
-                            <h3 className="text-[15px] font-semibold text-slate-900">Start a diagram</h3>
+                            <h3 className="text-[15px] font-semibold text-slate-900">{isMarkdown ? 'Start a document' : 'Start a diagram'}</h3>
                             <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
                                 {withTemplates ? `Pick a template in ${typeLabel}, or open a file from your computer.` : `Start from a working example in ${typeLabel}, or open a file from your computer.`}
                             </p>
@@ -234,7 +339,22 @@ export const CodeEditorView = ({
                 )}
             </div>
 
-            {/* Preview Panel */}
+            {/* Preview Panel: a Markdown document has its own reading view, which draws each diagram in it */}
+            {isMarkdown ? (
+                mdLayout !== 'write' && (
+                    <div className={`${mdLayout === 'read' ? 'flex-1' : 'h-1/2 md:h-auto md:w-1/2'} min-w-0 min-h-0 flex flex-col bg-white`}>
+                        <LazyPanel name="Markdown preview" resetKey={diagramType}>
+                            <MarkdownPreview
+                                source={textInput}
+                                layout={mdLayout}
+                                scrollRef={previewScrollRef}
+                                onGoToLine={goToMarkdownLine}
+                                onToggleTask={readOnly ? undefined : toggleTask}
+                            />
+                        </LazyPanel>
+                    </div>
+                )
+            ) : (
             <PreviewPanel 
                 svgContent={svgContent}
                 htmlContent={htmlContent}
@@ -258,6 +378,8 @@ export const CodeEditorView = ({
                 designOnly={isC4Json}
                 onOpenDesign={onOpenDesign}
             />
+            )}
+        </div>
 
             <SnippetInsertionDialog 
                 isOpen={!!snippetDialogSnippet}

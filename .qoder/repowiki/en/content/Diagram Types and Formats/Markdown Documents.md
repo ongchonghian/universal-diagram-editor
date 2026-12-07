@@ -1,0 +1,74 @@
+# Markdown Documents
+
+<cite>
+**Referenced Files in This Document**
+- [config.js](file://js/config.js)
+- [notations.js](file://js/notations.js)
+- [markdown/fences.js](file://js/markdown/fences.js)
+- [markdown/format.js](file://js/markdown/format.js)
+- [markdown/diagram-cache.js](file://js/markdown/diagram-cache.js)
+- [markdown/templates.js](file://js/markdown/templates.js)
+- [components/markdown/MarkdownPreview.jsx](file://js/components/markdown/MarkdownPreview.jsx)
+- [components/markdown/DiagramBlock.jsx](file://js/components/markdown/DiagramBlock.jsx)
+- [components/markdown/MarkdownToolbar.jsx](file://js/components/markdown/MarkdownToolbar.jsx)
+- [components/markdown/markdown.css](file://js/components/markdown/markdown.css)
+- [CodeEditorView.jsx](file://js/components/editors/CodeEditorView.jsx)
+- [MonacoWrapper.jsx](file://js/components/editors/MonacoWrapper.jsx)
+- [services/diagram-tools/validate.js](file://js/services/diagram-tools/validate.js)
+</cite>
+
+## Introduction
+Markdown is a notation in the **Documents** group. A Markdown document is text, and any fenced code block whose language names a diagram notation is drawn in place. For example, a block that starts with ` ```mermaid ` or ` ```plantuml ` appears as the diagram, not as code.
+
+`DIAGRAM_TYPES.markdown` carries `isDocument: true`. Code that treats every notation as a diagram checks this flag:
+- `RendererAdapter.render()` returns `skipped` for Markdown, because the Markdown preview draws the document.
+- `getDesignSupport()` reports that Markdown has no Design view.
+- The header hides the SVG and PNG buttons; each diagram in the preview has its own download button.
+
+## Libraries
+| Library | Purpose |
+| --- | --- |
+| `react-markdown` | Turns Markdown into React elements. Raw HTML is not rendered, so a document cannot inject scripts. |
+| `remark-gfm` | GitHub Markdown: tables, task lists, strikethrough, footnotes and autolinks. |
+| `remark-github-blockquote-alert` | GitHub alerts such as `> [!NOTE]` and `> [!WARNING]`. |
+| `remark-math`, `rehype-katex` | Maths in `$$…$$` and ` ```math ` blocks. A single `$` is not maths, so prices stay as text. |
+| `rehype-slug` | Heading ids, for links within the document and the outline. |
+| `rehype-highlight` | Highlighting for ordinary code blocks. Diagram languages are excluded. |
+| `@tailwindcss/typography` | The `prose` base styles, tuned in `markdown.css`. |
+
+We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and shadcn styles, and over complete editors such as Vditor. Neither option would use the app's own renderer or Kroki address.
+
+## How a diagram block is drawn
+1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki.
+2. `DiagramBlock` asks `diagram-cache.js` for the drawing. The cache calls `rendererAdapter.render()`, so Mermaid draws in the browser and other languages go to the configured Kroki server. Finished drawings are kept in a cache of up to 80 entries. Remounting a block, or typing elsewhere in the document, then never sends an unchanged diagram to the server again. Network failures are not cached.
+3. While the writer types inside a block, the old drawing stays on screen, dimmed. The block redraws 350 ms after the last change.
+4. When drawing fails, the block shows the error, the source and **Go to line N**. N is the error's line in the whole document: the fence line plus the error's line inside the diagram.
+
+`RendererAdapter` gives each Mermaid render a unique id, using a counter, so several diagrams can draw in the same millisecond.
+
+## Source lines
+The `rehypeSourceLines` plugin in `MarkdownPreview.jsx` copies each block's first source line into a `data-line` attribute. Three features use it:
+- **Double-click** any part of the preview to move the editor's cursor to the text behind it.
+- **Scroll sync:** in the Split layout, the preview follows as the writer scrolls the editor. The code is `syncPreviewToEditor` in `CodeEditorView.jsx`, which blends the position between two neighbouring blocks.
+- **Task boxes:** ticking a box in the preview runs `toggleTaskAt()` through the editor, so Ctrl+Z (Cmd+Z on a Mac) undoes the tick.
+
+## Editing
+`MarkdownToolbar` runs commands from `format.js`: headings, bold, italic, strikethrough, inline code, links, lists, task lists, quotes, tables, code blocks, divider lines and diagram blocks. Each command takes `{ value, start, end }` and returns the same shape. `MonacoWrapper.transform()` applies the result as one undo step and sets the new selection. The commands are pure functions, so `markdown.test.js` tests them without Monaco.
+
+The keyboard shortcuts are Cmd/Ctrl+B, I, K and E, and Cmd/Ctrl+Shift+X. The toolbar registers them as Monaco actions with the precondition `editorLangId == markdown`, so the other notations keep Monaco's own keys.
+
+For Markdown, Monaco wraps lines and hides the minimap. The `options` prop on `MonacoWrapper` sets this.
+
+## Layouts
+The toolbar's switch offers three layouts. The choice is kept in `localStorage` under `universal_markdown_layout`.
+- **Write:** the editor alone.
+- **Split:** the editor and the document side by side, with scroll sync.
+- **Read:** the document alone. On screens 1280 px and wider, an outline of the H2 and H3 headings sits beside the text and marks the section the reader is in.
+
+The Monaco editor stays mounted in every layout, so its undo history survives a switch.
+
+## Validation
+`validateDiagram(code, 'markdown')` checks each diagram block with the validator for its notation. A fault comes back with its line in the whole document. The **Fix with Smith** button and Smith's tools can therefore repair a broken diagram inside a document.
+
+## Performance
+The preview is loaded on demand. `MarkdownPreview` is about 118 KB gzipped, and the app downloads it the first time someone opens a Markdown document. The preview renders from `useDeferredValue`, so typing stays responsive in long documents.

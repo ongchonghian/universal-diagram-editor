@@ -10,6 +10,7 @@ import {
     C4_VISUAL_TEMPLATES,
     C4_PLANTUML_TEMPLATES,
     GRAPHVIZ_TEMPLATES,
+    MARKDOWN_TEMPLATES,
     DIAGRAM_TYPES
 } from '../../config.js';
 import { Modal, ModalHeader, inputClass } from '../common.jsx';
@@ -53,6 +54,9 @@ export const TemplateGalleryModal = ({ isOpen, onClose, onSelect, diagramType })
         }
         if (diagramType === 'graphviz' || diagramType === 'all') {
             all = [...all, ...addTemplates(GRAPHVIZ_TEMPLATES, 'graphviz')];
+        }
+        if (diagramType === 'markdown' || diagramType === 'all') {
+            all = [...all, ...addTemplates(MARKDOWN_TEMPLATES, 'markdown')];
         }
 
         return all.filter(t => 

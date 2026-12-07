@@ -17,6 +17,7 @@
  */
 import { rendererAdapter } from '../RendererAdapter.js';
 import { createBpmnModdle } from '../../utils/bpmn-moddle.js';
+import { findDiagramBlocks } from '../../markdown/fences.js';
 
 const NETWORK_ERROR = /failed to fetch|fetch failed|networkerror|load failed|network request failed|^HTTP (429|5\d\d)\b/i;
 
@@ -141,6 +142,31 @@ async function validateWithKroki(code, type) {
 }
 
 /**
+ * A Markdown document is valid when every diagram in its code blocks is valid. The first fault is
+ * reported with its line in the document, so the editor's marker lands inside the right block.
+ * Ordinary text and code blocks always pass: Markdown has no syntax errors.
+ */
+async function validateMarkdown(code, options) {
+    const warnings = [];
+    let unverified = null;
+    for (const block of findDiagramBlocks(code)) {
+        // The fence names a Kroki endpoint such as c4plantuml; the validator knows it as C4
+        const type = block.diagram.render === 'c4plantuml' ? 'c4' : block.diagram.render;
+        const source = type === 'c4' && !isPlantUmlC4(block.code) ? `@startuml\n${block.code}\n@enduml` : block.code;
+        const checked = await validateDiagram(source, type, { ...options, requireLayout: type === 'bpmn' });
+        const where = `the ${block.diagram.label} diagram on line ${block.fenceLine}`;
+        if (checked.status === 'invalid') {
+            const line = checked.line ? block.codeLine + checked.line - 1 : block.fenceLine;
+            return invalid(`Error in ${where}: ${checked.error}`, { line, kind: checked.kind || 'PARSE', warnings: checked.warnings || [] });
+        }
+        if (checked.status === 'unverified' && !unverified) unverified = `${where}: ${checked.error}`;
+        warnings.push(...(checked.warnings || []));
+    }
+    if (unverified) return result('unverified', { error: `Could not check ${unverified}`, warnings });
+    return result('valid', { warnings });
+}
+
+/**
  * @param {string} code
  * @param {string} type  A key of DIAGRAM_TYPES (mermaid, bpmn, plantuml, c4, vega, vegalite, graphviz, ...)
  * @param {{ requireLayout?: boolean, render?: boolean }} [options]
@@ -157,6 +183,7 @@ export async function validateDiagram(code, type, options = {}) {
             case 'bpmn': return await validateBpmn(code, { requireLayout });
             case 'vegalite': return await validateVegaLite(code);
             case 'vega': return await validateVega(code);
+            case 'markdown': return await validateMarkdown(code, options);
             default: return await validateWithKroki(code, type);
         }
     } catch (e) {

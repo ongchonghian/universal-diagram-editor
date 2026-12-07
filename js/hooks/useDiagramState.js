@@ -107,12 +107,14 @@ export const useDiagramState = () => {
     const handleDownloadSource = useCallback(() => {
         if (!textInput.trim()) return;
         const ext = DIAGRAM_TYPES[diagramType]?.extensions?.[0] || '.txt';
-        const mimeType = ext === '.json' ? 'application/json' : (ext === '.xml' || ext === '.bpmn' ? 'application/xml' : 'text/plain');
+        const mimeType = ext === '.json' ? 'application/json'
+            : ext === '.xml' || ext === '.bpmn' ? 'application/xml'
+                : ext === '.md' ? 'text/markdown' : 'text/plain';
         const blob = new Blob([textInput], { type: mimeType });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `diagram${ext}`;
+        a.download = `${diagramType === 'markdown' ? 'document' : 'diagram'}${ext}`;
         a.click();
         URL.revokeObjectURL(url);
     }, [textInput, diagramType]);

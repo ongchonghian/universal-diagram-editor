@@ -10,7 +10,8 @@ import {
     VEGALITE_TEMPLATES,
     C4_VISUAL_TEMPLATES,
     C4_PLANTUML_TEMPLATES,
-    GRAPHVIZ_TEMPLATES
+    GRAPHVIZ_TEMPLATES,
+    MARKDOWN_TEMPLATES
 } from './config.js';
 
 /** The notation list, grouped by the kind of diagram a user has in mind. */
@@ -20,7 +21,8 @@ export const NOTATION_GROUPS = [
     { label: 'Data and architecture', types: ['erd', 'c4'] },
     { label: 'Charts', types: ['vegalite', 'vega'] },
     { label: 'Sketches and text art', types: ['excalidraw', 'ditaa', 'svgbob'] },
-    { label: 'Hardware and timing', types: ['wavedrom', 'bytefield', 'wireviz'] }
+    { label: 'Hardware and timing', types: ['wavedrom', 'bytefield', 'wireviz'] },
+    { label: 'Documents', types: ['markdown'] }
 ];
 
 const TEMPLATES = {
@@ -31,7 +33,8 @@ const TEMPLATES = {
     vega: VEGA_TEMPLATES,
     vegalite: VEGALITE_TEMPLATES,
     c4: [...(C4_VISUAL_TEMPLATES || []), ...(C4_PLANTUML_TEMPLATES || [])],
-    graphviz: GRAPHVIZ_TEMPLATES
+    graphviz: GRAPHVIZ_TEMPLATES,
+    markdown: MARKDOWN_TEMPLATES
 };
 
 export const hasTemplates = (type) => (TEMPLATES[type]?.length || 0) > 0;
@@ -85,6 +88,9 @@ const MERMAID_DESIGN_MODELS = ['Pie'];
  */
 export const getDesignSupport = (type, detectedModel = '', code = '') => {
     const label = DIAGRAM_TYPES[type]?.label || type;
+    if (DIAGRAM_TYPES[type]?.isDocument) {
+        return { supported: false, reason: `${label} has no Design view. Choose Read above the editor to see the formatted document.` };
+    }
     if (!DIAGRAM_TYPES[type]?.hasVisualEditor) {
         return { supported: false, reason: `Design view is not available for ${label}. Edit the code instead.` };
     }

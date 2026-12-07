@@ -239,8 +239,11 @@ const App = () => {
                     />
                     <Button variant="ghost" size="sm" collapse="xl" icon="fas fa-folder-open" onClick={() => fileInputRef.current?.click()}>Open</Button>
                     <Button variant="ghost" size="sm" collapse="xl" icon="fas fa-save" onClick={handleDownloadSource} disabled={!textInput.trim()}>Save</Button>
+                    {/* A Markdown document holds several drawings, each with its own download button in the preview */}
+                    {diagramType !== 'markdown' && (<>
                     <Button variant="ghost" size="sm" collapse="xl" icon="fas fa-download" onClick={handleDownloadSvg} disabled={!svgContent} title={htmlContent ? "Use the export menu inside the preview to download this diagram as SVG" : "Download as SVG"}>SVG</Button>
                     <Button variant="ghost" size="sm" collapse="xl" icon="fas fa-image" onClick={handleDownloadPng} disabled={!svgContent} title={htmlContent ? "Use the export menu inside the preview to download this diagram as PNG" : "Download as PNG"}>PNG</Button>
+                    </>)}
                     <ToolbarDivider />
 
                     {/* Tools */}
