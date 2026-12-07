@@ -1,8 +1,11 @@
 /** @type {import('tailwindcss').Config} */
+import typography from "@tailwindcss/typography";
 export default {
   content: [
     "./index.html",
     "./js/**/*.{js,ts,jsx,tsx}",
+    // Test files hold sample text, such as [https://], that Tailwind would read as class names
+    "!./js/**/*.test.js",
   ],
   theme: {
     extend: {
@@ -14,5 +17,5 @@ export default {
       }
     },
   },
-  plugins: [],
+  plugins: [typography],
 }

@@ -16,7 +16,9 @@ export const getCursorContext = (text, line, col, type) => {
     if (!text || !type) return { model: '', isInsideBlock: false };
 
     const lines = text.split('\n');
-    const currentLineIndex = line - 1; // 0-based index
+    // 0-based. The cursor can sit past the end of shorter code for a moment, for example just after
+    // a switch to another notation replaces a long document, so the line is kept inside the text.
+    const currentLineIndex = Math.min(Math.max(line - 1, 0), lines.length - 1);
 
     // Default return for unknown types or empty text
     const defaultContext = { model: '', isInsideBlock: false };

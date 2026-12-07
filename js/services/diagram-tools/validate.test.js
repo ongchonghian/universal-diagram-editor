@@ -155,3 +155,33 @@ describe('validateDiagram: Kroki types', () => {
         expect(isPlantUmlC4('{ "elements": [] }')).toBe(false);
     });
 });
+
+describe('validateDiagram: Markdown', () => {
+    const doc = (block) => `# Notes\n\nSome text.\n\n${block}\n\nMore text.`;
+
+    it('passes a document with no diagrams without drawing anything', async () => {
+        const v = await validateDiagram('# Title\n\n```js\nlet a = 1;\n```', 'markdown');
+        expect(v.status).toBe('valid');
+        expect(rendererAdapter.render).not.toHaveBeenCalled();
+    });
+
+    it('checks each diagram block and passes valid ones', async () => {
+        const v = await validateDiagram(doc('```dot\ndigraph { a -> b }\n```'), 'markdown');
+        expect(v.status).toBe('valid');
+        expect(rendererAdapter.render).toHaveBeenCalledWith('digraph { a -> b }', 'graphviz');
+    });
+
+    it('reports a fault with its line in the whole document', async () => {
+        rendererAdapter.render.mockResolvedValue({ svg: null, error: { message: 'syntax error in line 2' }, errorLine: 2 });
+        const v = await validateDiagram(doc('```plantuml\n@startuml\nA -> \n@enduml\n```'), 'markdown');
+        expect(v.status).toBe('invalid');
+        // The fence is on line 5, so line 2 of the diagram is line 7 of the document
+        expect(v.line).toBe(7);
+        expect(v.error).toContain('the PlantUML diagram on line 5');
+    });
+
+    it('adds the PlantUML start and end lines to a C4 block that leaves them out', async () => {
+        await validateDiagram(doc('```c4plantuml\nPerson(a, "A")\n```'), 'markdown');
+        expect(rendererAdapter.render).toHaveBeenCalledWith('@startuml\nPerson(a, "A")\n@enduml', 'c4');
+    });
+});

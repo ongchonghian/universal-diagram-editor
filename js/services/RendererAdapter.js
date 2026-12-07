@@ -23,6 +23,7 @@ export function normaliseKrokiUrl(url) {
 class RendererAdapter {
     constructor() {
         this.baseUrl = KROKI_BASE_URL;
+        this.mermaidCount = 0;
         try {
             const stored = normaliseKrokiUrl(localStorage.getItem(KROKI_URL_STORAGE_KEY));
             if (stored) this.baseUrl = stored;
@@ -67,6 +68,11 @@ class RendererAdapter {
             return { svg: null, url: '', error: null };
         }
 
+        // A Markdown document is drawn by the Markdown preview, which renders each diagram block itself
+        if (type === 'markdown') {
+            return { svg: null, url: '', error: null, skipped: true };
+        }
+
         // Special check for BPMN without DI
         if (type === 'bpmn' && this.isValidBpmnContent(content) && !this.bpmnHasDI(content)) {
             return {
@@ -102,7 +108,8 @@ class RendererAdapter {
 
         // --- MERMAID CLIENT-SIDE RENDERING ---
         if (type === 'mermaid') {
-            const id = `mermaid-${Date.now()}`;
+            // The counter keeps ids apart when a document draws several diagrams in the same millisecond
+            const id = `mermaid-${Date.now()}-${++this.mermaidCount}`;
             try {
                 // Initialize if needed (usually doing it once is enough, but safe to call)
                 // We use lazy initialization/ensure init here
@@ -245,6 +252,8 @@ class RendererAdapter {
         }
 
         if (!content || !content.trim()) return extType;
+        // A Markdown file can hold diagram code in its code blocks, so the content checks below would misread it
+        if (extType === 'markdown') return 'markdown';
         const trimmed = content.trim();
 
         // 1. JSON

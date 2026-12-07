@@ -1,5 +1,8 @@
 // Configuration and Constants for Kroki Universal Diagram Generator
 // This file contains all diagram type definitions, snippets, and templates
+import { MARKDOWN_EXAMPLE, MARKDOWN_TEMPLATES } from './markdown/templates.js';
+
+export { MARKDOWN_TEMPLATES };
 
 export const KROKI_BASE_URL = 'https://kroki.io';
 
@@ -154,6 +157,15 @@ Alice <-- Bob: another authentication Response
     { "id": "refund", "label": "Refund", "parent": "payments" }
   ]
 }`
+    },
+    markdown: {
+        label: 'Markdown',
+        extensions: ['.md', '.markdown', '.mdown', '.mkd'],
+        monacoLang: 'markdown',
+        docs: 'https://www.markdownguide.org/basic-syntax/',
+        // A document, not a diagram: the preview draws the text, and every diagram in a code block
+        isDocument: true,
+        example: MARKDOWN_EXAMPLE
     },
     c4: {
         label: 'C4 Model',

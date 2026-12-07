@@ -34,12 +34,16 @@ function replaceAsOneStep(editor, newText) {
  * Monaco Editor wrapper with syntax highlighting for diagram languages
  * Uses forwardRef to expose editor methods to parent components
  */
-const MonacoWrapper = forwardRef(({ value, onChange, language, onCursorChange, theme = "vs-light", height = "100%", readOnly = false }, ref) => {
+const MonacoWrapper = forwardRef(({ value, onChange, language, onCursorChange, theme = "vs-light", height = "100%", readOnly = false, options = null, onReady }, ref) => {
     const containerRef = useRef(null);
     const editorRef = useRef(null);
     const decorationsRef = useRef([]);
     const latestValueRef = useRef(value);
     const [editorReady, setEditorReady] = useState(false);
+    const optionsRef = useRef(options);
+    optionsRef.current = options;
+    const onReadyRef = useRef(onReady);
+    onReadyRef.current = onReady;
 
     // Expose methods to parent via ref
     useImperativeHandle(ref, () => ({
@@ -155,6 +159,51 @@ const MonacoWrapper = forwardRef(({ value, onChange, language, onCursorChange, t
         // Get Monaco instance
         getMonaco: () => {
             return window.monaco;
+        },
+        // The Monaco editor itself, or null before it loads
+        getEditor: () => editorRef.current,
+        // Move the cursor to the start of a line and show the line, without the error highlight
+        revealLine: (lineNumber) => {
+            const editor = editorRef.current;
+            if (!editor) return;
+            editor.setPosition({ lineNumber, column: 1 });
+            editor.revealLineInCenterIfOutsideViewport(lineNumber);
+            editor.focus();
+        },
+        /**
+         * Run a text command on the editor's text and selection, as one undo step.
+         * `command` receives { value, start, end } as character offsets and returns the same shape.
+         */
+        transform: (command) => {
+            const editor = editorRef.current;
+            const model = editor?.getModel();
+            if (!model || editor.getOption(window.monaco.editor.EditorOption.readOnly)) return false;
+            const selection = editor.getSelection();
+            const value = model.getValue();
+            const result = command({
+                value,
+                start: model.getOffsetAt(selection.getStartPosition()),
+                end: model.getOffsetAt(selection.getEndPosition())
+            });
+            if (!result) return false;
+            const edit = minimalEdit(value, result.value);
+            if (edit) {
+                const from = model.getPositionAt(edit.start);
+                const to = model.getPositionAt(edit.end);
+                editor.pushUndoStop();
+                editor.executeEdits('markdown-format', [{
+                    range: new window.monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column),
+                    text: edit.text,
+                    forceMoveMarkers: true
+                }]);
+                editor.pushUndoStop();
+            }
+            const a = model.getPositionAt(result.start);
+            const b = model.getPositionAt(result.end);
+            editor.setSelection(new window.monaco.Selection(a.lineNumber, a.column, b.lineNumber, b.column));
+            editor.revealPositionInCenterIfOutsideViewport(b);
+            editor.focus();
+            return true;
         }
     }));
 
@@ -211,10 +260,12 @@ const MonacoWrapper = forwardRef(({ value, onChange, language, onCursorChange, t
 
                 lightbulb: { enabled: true },  // Enable lightbulb for quick fixes
                 readOnly: readOnly, // Use prop
+                ...(optionsRef.current || {})
             });
             
             editorRef.current = editor;
             setEditorReady(true);
+            onReadyRef.current?.(editor);
             
             // Handle content changes
             editor.onDidChangeModelContent(() => {
@@ -251,6 +302,11 @@ const MonacoWrapper = forwardRef(({ value, onChange, language, onCursorChange, t
             window.monaco.editor.setModelLanguage(model, language);
         }
     }, [language]);
+
+    // Options that depend on the notation, such as word wrap for prose
+    useEffect(() => {
+        if (editorRef.current && options) editorRef.current.updateOptions(options);
+    }, [options]);
 
     // Update readOnly dynamically
     useEffect(() => {
