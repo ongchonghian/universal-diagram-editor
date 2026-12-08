@@ -1,43 +1,16 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import { remarkAlert } from 'remark-github-blockquote-alert';
-import rehypeSlug from 'rehype-slug';
-import rehypeKatex from 'rehype-katex';
-import rehypeHighlight from 'rehype-highlight';
 import 'katex/dist/katex.min.css';
 import './markdown.css';
 import { DiagramBlock } from './DiagramBlock.jsx';
-import { diagramForFence, DIAGRAM_FENCE_NAMES } from '../../markdown/fences.js';
+import { diagramForFence } from '../../markdown/fences.js';
+import {
+    REMARK_PLUGINS, REMARK_REHYPE_OPTIONS, rehypePluginsFor, findAnchorTarget,
+    mayContainHtml, loadRehypeRaw, mayHaveFrontmatter
+} from '../../markdown/pipeline.js';
 
-// Block elements that carry their source line, so the preview can find the text that made them
-const LINED_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'tr', 'hr', 'div', 'dl', 'details', 'img']);
-
-/** A rehype plugin: copy each block's first source line into a data-line attribute. */
-const rehypeSourceLines = () => (tree) => {
-    const walk = (node) => {
-        if (node.type === 'element' && LINED_TAGS.has(node.tagName) && node.position?.start?.line) {
-            node.properties = { ...node.properties, dataLine: node.position.start.line };
-        }
-        node.children?.forEach(walk);
-    };
-    walk(tree);
-};
-
-const REMARK_PLUGINS = [
-    remarkGfm,
-    // Only $$…$$ starts maths, so prices such as $5 and $10 stay as text
-    [remarkMath, { singleDollarTextMath: false }],
-    remarkAlert
-];
-const REHYPE_PLUGINS = [
-    rehypeSlug,
-    [rehypeKatex, { throwOnError: false, strict: false }],
-    // Diagram blocks are drawn, not highlighted
-    [rehypeHighlight, { detect: false, plainText: DIAGRAM_FENCE_NAMES }],
-    rehypeSourceLines
-];
+// The panel brings the YAML parser, about 32 KB gzipped, so it loads only for documents with frontmatter
+const FrontmatterPanel = lazy(() => import('./FrontmatterPanel.jsx').then(m => ({ default: m.FrontmatterPanel })));
 
 /** The plain text inside a hast node, such as the code in a code block. */
 const textOf = (node) => {
@@ -140,7 +113,7 @@ export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggle
             a: ({ node, href = '', children, ...props }) => {
                 if (href.startsWith('#')) {
                     const jump = (e) => {
-                        const target = localScrollRef.current?.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`);
+                        const target = findAnchorTarget(localScrollRef.current, href);
                         if (!target) return;
                         e.preventDefault();
                         target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -207,6 +180,17 @@ export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggle
         if (line) goToRef.current(line);
     };
 
+    // The HTML parser loads the first time the document holds HTML, then stays
+    const [rehypeRaw, setRehypeRaw] = useState(null);
+    const needsHtml = !rehypeRaw && mayContainHtml(text);
+    useEffect(() => {
+        if (!needsHtml) return undefined;
+        let current = true;
+        loadRehypeRaw().then(plugin => { if (current) setRehypeRaw(() => plugin); }).catch(() => {});
+        return () => { current = false; };
+    }, [needsHtml]);
+    const rehypePlugins = useMemo(() => rehypePluginsFor(rehypeRaw), [rehypeRaw]);
+
     const showOutline = layout === 'read' && outline.length >= 2;
     const stale = text !== source;
 
@@ -219,9 +203,21 @@ export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggle
                     onDoubleClick={handleDoubleClick}
                 >
                     {text.trim() ? (
-                        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={components}>
-                            {text}
-                        </ReactMarkdown>
+                        <>
+                            {mayHaveFrontmatter(text) && (
+                                <Suspense fallback={null}>
+                                    <FrontmatterPanel source={text} />
+                                </Suspense>
+                            )}
+                            <ReactMarkdown
+                                remarkPlugins={REMARK_PLUGINS}
+                                remarkRehypeOptions={REMARK_REHYPE_OPTIONS}
+                                rehypePlugins={rehypePlugins}
+                                components={components}
+                            >
+                                {text}
+                            </ReactMarkdown>
+                        </>
                     ) : (
                         <p className="md-empty">The document is empty. Write some Markdown in the editor and the formatted document appears here.</p>
                     )}

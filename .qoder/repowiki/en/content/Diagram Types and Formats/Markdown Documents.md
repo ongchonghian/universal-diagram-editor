@@ -8,6 +8,9 @@
 - [markdown/format.js](file://js/markdown/format.js)
 - [markdown/diagram-cache.js](file://js/markdown/diagram-cache.js)
 - [markdown/templates.js](file://js/markdown/templates.js)
+- [markdown/pipeline.js](file://js/markdown/pipeline.js)
+- [markdown/frontmatter.js](file://js/markdown/frontmatter.js)
+- [components/markdown/FrontmatterPanel.jsx](file://js/components/markdown/FrontmatterPanel.jsx)
 - [components/markdown/MarkdownPreview.jsx](file://js/components/markdown/MarkdownPreview.jsx)
 - [components/markdown/DiagramBlock.jsx](file://js/components/markdown/DiagramBlock.jsx)
 - [components/markdown/MarkdownToolbar.jsx](file://js/components/markdown/MarkdownToolbar.jsx)
@@ -28,7 +31,10 @@ Markdown is a notation in the **Documents** group. A Markdown document is text, 
 ## Libraries
 | Library | Purpose |
 | --- | --- |
-| `react-markdown` | Turns Markdown into React elements. Raw HTML is not rendered, so a document cannot inject scripts. |
+| `react-markdown` | Turns Markdown into React elements. |
+| `remark-frontmatter` | Recognises YAML frontmatter, so the Markdown skips it and every later line keeps its real number. |
+| `yaml` | Reads the frontmatter, keeping each YAML comment beside its value. |
+| `rehype-raw`, `rehype-sanitize` | Turn HTML in the document, such as `<small>` or `<details>`, into elements, and remove anything unsafe. |
 | `remark-gfm` | GitHub Markdown: tables, task lists, strikethrough, footnotes and autolinks. |
 | `remark-github-blockquote-alert` | GitHub alerts such as `> [!NOTE]` and `> [!WARNING]`. |
 | `remark-math`, `rehype-katex` | Maths in `$$…$$` and ` ```math ` blocks. A single `$` is not maths, so prices stay as text. |
@@ -45,6 +51,26 @@ We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and s
 4. When drawing fails, the block shows the error, the source and **Go to line N**. N is the error's line in the whole document: the fence line plus the error's line inside the diagram.
 
 `RendererAdapter` gives each Mermaid render a unique id, using a counter, so several diagrams can draw in the same millisecond.
+
+## Frontmatter
+A document may start with YAML frontmatter: a line of three dashes on line 1, the fields, and a closing line of three dashes. `remark-frontmatter` takes the block out of the Markdown, so it is not drawn as a divider and a heading, and the line numbers of the rest of the document stay true.
+
+`FrontmatterPanel` draws the fields above the document, in a **Properties** panel that starts closed. Its summary line gives the number of fields.
+- A list of short values appears as tags.
+- A nested map appears as indented rows.
+- A web address becomes a link. When the address has a YAML comment, such as `- https://… # Fetch API design`, the comment becomes the link's text.
+- Any other YAML comment appears as a note under its value.
+- When the YAML is invalid, the panel shows the parser's message and the raw text.
+
+`findFrontmatter()` in `frontmatter.js` follows the same rule as `remark-frontmatter`, so the panel and the Markdown agree on where the block ends.
+
+## HTML in a document
+HTML tags in a document are rendered, as on GitHub. For example, `<small>`, `<details>`, `<kbd>`, `<mark>` and `<sup>` work. `pipeline.js` builds the plugin list:
+1. `rehype-raw` turns the HTML into elements.
+2. `rehype-sanitize` applies `HTML_SCHEMA`: GitHub's own rules, plus a few formatting tags and the classes and icons that the Markdown plugins produce. Scripts, styles, event handlers such as `onerror`, and `javascript:` links are removed. HTML comments are hidden.
+3. The trusted plugins then add headings' ids, maths, highlighting and source lines.
+
+The sanitiser prefixes every id from the document with `user-content-`. A document therefore cannot create an element whose id matches one the app relies on, such as `monaco`. `findAnchorTarget()` tries both forms of an id, so a link such as `#evidence` still finds its target.
 
 ## Source lines
 The `rehypeSourceLines` plugin in `MarkdownPreview.jsx` copies each block's first source line into a `data-line` attribute. Three features use it:
@@ -71,4 +97,6 @@ The Monaco editor stays mounted in every layout, so its undo history survives a 
 `validateDiagram(code, 'markdown')` checks each diagram block with the validator for its notation. A fault comes back with its line in the whole document. The **Fix with Smith** button and Smith's tools can therefore repair a broken diagram inside a document.
 
 ## Performance
-The preview is loaded on demand. `MarkdownPreview` is about 118 KB gzipped, and the app downloads it the first time someone opens a Markdown document. The preview renders from `useDeferredValue`, so typing stays responsive in long documents.
+The preview is loaded on demand. `MarkdownPreview` is about 122 KB gzipped, and the app downloads it the first time someone opens a Markdown document. Two parsers load only when a document needs them:
+- `rehype-raw`, about 48 KB gzipped, loads the first time the document holds an HTML tag. Until it arrives, which takes a moment, the HTML is left out.
+- `FrontmatterPanel` and the `yaml` parser, about 32 KB gzipped, load when line 1 opens a frontmatter block. The preview renders from `useDeferredValue`, so typing stays responsive in long documents.
