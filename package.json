@@ -87,9 +87,13 @@
       "vega-embed": "$vega-embed",
       "postcss": {
         "nanoid": "^3.3.20"
-      }
+      },
+      "glob": "^14.0.8"
     },
     "react": "$react",
-    "react-dom": "$react-dom"
+    "react-dom": "$react-dom",
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   }
 }
