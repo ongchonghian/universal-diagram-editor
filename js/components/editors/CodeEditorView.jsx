@@ -224,6 +224,35 @@ export const CodeEditorView = ({
         else setTextInput(next);
     }, [textInput, setTextInput]);
 
+    // Save the formatted document as an HTML file. From the Write layout, the Read layout opens first,
+    // because the export copies the document as the preview draws it
+    const [exportState, setExportState] = useState('idle');
+    const exportHtml = useCallback(async () => {
+        if (exportState === 'busy') return;
+        setExportState('busy');
+        try {
+            if (mdLayout === 'write') setLayout('read');
+            const started = Date.now();
+            let article = previewScrollRef.current?.querySelector('article.md-doc');
+            while (!article && Date.now() - started < 15000) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+                article = previewScrollRef.current?.querySelector('article.md-doc');
+            }
+            if (!article) throw new Error('The formatted document did not open in time');
+            const { exportMarkdownHtml } = await import('../../markdown/export-html.js');
+            await exportMarkdownHtml(article);
+            setExportState('idle');
+        } catch (e) {
+            console.error('HTML export failed', e);
+            setExportState('failed');
+        }
+    }, [exportState, mdLayout, setLayout]);
+    useEffect(() => {
+        if (exportState !== 'failed') return undefined;
+        const timer = setTimeout(() => setExportState('idle'), 4000);
+        return () => clearTimeout(timer);
+    }, [exportState]);
+
     const withTemplates = hasTemplates(diagramType);
     const blankCode = getBlankCode(diagramType);
     const typeLabel = DIAGRAM_TYPES[diagramType]?.label || diagramType;
@@ -244,7 +273,8 @@ export const CodeEditorView = ({
     return (
         <div className="flex-1 min-h-0 min-w-0 flex flex-col z-10 relative">
         {isMarkdown && (
-            <MarkdownToolbar editorRef={editorRef} editor={monacoEditor} readOnly={readOnly} layout={mdLayout} onLayoutChange={setLayout} />
+            <MarkdownToolbar editorRef={editorRef} editor={monacoEditor} readOnly={readOnly} layout={mdLayout} onLayoutChange={setLayout}
+                onExportHtml={textInput.trim() ? exportHtml : undefined} exportState={exportState} />
         )}
         <div className="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row relative">
             {/* Editor Panel: beside the preview from tablet width up, above the preview on a phone */}

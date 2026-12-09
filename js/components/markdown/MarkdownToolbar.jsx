@@ -108,6 +108,29 @@ const MenuButton = ({ icon, label, items, onPick, disabled, wide }) => {
     );
 };
 
+const EXPORT_LABELS = {
+    idle: 'Export HTML',
+    busy: 'Exporting…',
+    failed: 'Export failed'
+};
+
+/** Saves the formatted document, with its drawn diagrams, as one HTML file. */
+const ExportButton = ({ onExport, state }) => (
+    <button
+        type="button"
+        onClick={onExport}
+        disabled={!onExport || state === 'busy'}
+        aria-label={EXPORT_LABELS[state] || EXPORT_LABELS.idle}
+        title={state === 'failed'
+            ? 'The HTML file could not be made. Try again in a moment.'
+            : 'Save the formatted document, with its diagrams, as an HTML file that opens in any browser'}
+        className={`h-8 px-2 mr-1 shrink-0 inline-flex items-center gap-1.5 rounded-md text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40 disabled:pointer-events-none ${state === 'failed' ? 'text-red-600 hover:bg-red-50' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
+    >
+        <i className={`fas ${state === 'busy' ? 'fa-spinner fa-spin' : state === 'failed' ? 'fa-triangle-exclamation' : 'fa-file-export'} text-[12px]`} aria-hidden="true"></i>
+        <span className="hidden md:inline">{EXPORT_LABELS[state] || EXPORT_LABELS.idle}</span>
+    </button>
+);
+
 const LAYOUTS = [
     { id: 'write', icon: 'fas fa-pen', label: 'Write' },
     { id: 'split', icon: 'fas fa-columns', label: 'Split' },
@@ -146,7 +169,7 @@ const SHORTCUTS = [
  * @param {object} editorRef  the MonacoWrapper ref, with transform()
  * @param {object} editor     the Monaco editor once it has loaded, for the keyboard shortcuts
  */
-export const MarkdownToolbar = ({ editorRef, editor, readOnly, layout, onLayoutChange }) => {
+export const MarkdownToolbar = ({ editorRef, editor, readOnly, layout, onLayoutChange, onExportHtml, exportState = 'idle' }) => {
     const run = (id) => editorRef.current?.transform?.(COMMANDS[id]);
     const editing = layout !== 'read' && !readOnly;
 
@@ -189,6 +212,8 @@ export const MarkdownToolbar = ({ editorRef, editor, readOnly, layout, onLayoutC
                 <MenuButton icon="fas fa-diagram-project" label="Diagram" items={DIAGRAMS} wide disabled={!editing}
                     onPick={(item) => editorRef.current?.transform?.((s) => insertBlock(s, item.block))} />
             </div>
+
+            <ExportButton onExport={onExportHtml} state={exportState} />
 
             <div className="flex items-center bg-slate-100 rounded-md p-0.5 shrink-0" role="group" aria-label="Layout">
                 {LAYOUTS.map(({ id, icon, label }) => {
