@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } f
 import { getErrorExplanation, formatForHover } from '../../error-diagnostics/explanations.js';
 import { getFixSuggestions } from '../../error-diagnostics/fixes.js';
 import { minimalEdit } from '../../utils/hunks.js';
+import { getMonacoVsPath } from '../../utils/monaco-path.js';
 
 /**
  * Replace the editor's text as one undo step, changing only the span that differs.
@@ -223,8 +224,9 @@ const MonacoWrapper = forwardRef(({ value, onChange, language, onCursorChange, t
              return;
         }
 
-        window.require.config({ 
-            paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs' }
+        // Load the editor from the loader's own folder, so both use the version index.html names
+        window.require.config({
+            paths: { 'vs': getMonacoVsPath() }
         });
         
         window.require(['vs/editor/editor.main'], function() {
