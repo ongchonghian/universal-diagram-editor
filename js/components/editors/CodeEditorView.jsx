@@ -12,7 +12,9 @@ import { hasTemplates, getStarterCode, getBlankCode } from '../../notations.js';
 import { MarkdownToolbar } from '../markdown/MarkdownToolbar.jsx';
 import { LazyPanel, lazyNamed } from '../LazyPanel.jsx';
 import { toggleTaskAt } from '../../markdown/format.js';
-import { canFixLayout, fixArchifyLayout } from '../../services/archify.js';
+import { canFixLayout } from '../../services/archify.js';
+import { useLayoutFix } from './useLayoutFix.js';
+import { replaceFencedCode } from '../../markdown/fences.js';
 
 // The Markdown preview brings in the Markdown parser, highlighting and maths, so it loads the
 // first time someone opens a Markdown document
@@ -123,29 +125,27 @@ export const CodeEditorView = ({
     useEffect(() => { setFixMessage(null); }, [previewError, diagramType]);
 
     // Fix layout: the editor's server searches for box moves that clear an Archify Dataflow diagram's
-    // layout problems, with no LLM. `base` is the code the search started from, so an edit made while
-    // the search runs, or after it, drops the proposal instead of overwriting the writer's change.
-    const [layoutFix, setLayoutFix] = useState({ status: 'idle' });
-    useEffect(() => {
-        setLayoutFix(current => (current.status === 'idle' || current.base === textInput ? current : { status: 'idle' }));
-    }, [textInput]);
+    // layout problems, with no LLM. The code changes only when the writer chooses Apply.
+    const layoutFix = useLayoutFix(textInput);
     const showFixLayout = diagramType === 'archify' && !readOnly && canFixLayout(textInput);
 
-    const handleFixLayout = async () => {
-        if (layoutFix.status === 'searching') return;
-        const base = textInput;
-        setLayoutFix({ status: 'searching', base });
-        const result = await fixArchifyLayout(base, (previewWarnings || []).length);
-        setLayoutFix(current => (current.base === base ? { ...result, base } : current));
+    const handleApplyLayoutFix = () => {
+        if (!layoutFix.proposal) return;
+        // Written as one undo step, so Ctrl+Z in the editor restores the earlier layout
+        if (editorRef.current?.applyEdits) editorRef.current.applyEdits(layoutFix.proposal);
+        else setTextInput(layoutFix.proposal);
+        layoutFix.dismiss();
     };
 
-    const handleApplyLayoutFix = () => {
-        if (layoutFix.status !== 'found' || layoutFix.base !== textInput) return;
-        // Written as one undo step, so Ctrl+Z in the editor restores the earlier layout
-        if (editorRef.current?.applyEdits) editorRef.current.applyEdits(layoutFix.code);
-        else setTextInput(layoutFix.code);
-        setLayoutFix({ status: 'idle' });
-    };
+    // Fix layout for a diagram inside a Markdown document: only that block's code changes, as one undo step.
+    // Returns false when the block has changed since the preview drew it, so the preview can say so.
+    const replaceDiagramCode = useCallback((fenceLine, oldCode, newCode) => {
+        const next = replaceFencedCode(textInput, fenceLine, oldCode, newCode);
+        if (next === null) return false;
+        if (editorRef.current?.applyEdits) editorRef.current.applyEdits(next);
+        else setTextInput(next);
+        return true;
+    }, [textInput, setTextInput]);
 
     // Handle snippet insertion from toolbar
     const handleSnippetInsert = useCallback((code, mode = 'cursor') => {
@@ -407,6 +407,7 @@ export const CodeEditorView = ({
                                 scrollRef={previewScrollRef}
                                 onGoToLine={goToMarkdownLine}
                                 onToggleTask={readOnly ? undefined : toggleTask}
+                                onReplaceDiagramCode={readOnly ? undefined : replaceDiagramCode}
                             />
                         </LazyPanel>
                     </div>
@@ -435,10 +436,10 @@ export const CodeEditorView = ({
                 diagramType={diagramType}
                 designOnly={isC4Json}
                 onOpenDesign={onOpenDesign}
-                layoutFix={showFixLayout ? layoutFix : null}
-                onFixLayout={handleFixLayout}
+                layoutFix={showFixLayout ? layoutFix.state : null}
+                onFixLayout={() => layoutFix.search((previewWarnings || []).length)}
                 onApplyLayoutFix={handleApplyLayoutFix}
-                onDismissLayoutFix={() => setLayoutFix({ status: 'idle' })}
+                onDismissLayoutFix={layoutFix.dismiss}
             />
             )}
         </div>

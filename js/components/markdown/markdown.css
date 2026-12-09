@@ -657,6 +657,17 @@
 .md-diagram-warnings li + li { margin-top: 8px; }
 .md-diagram-warnings-item { margin: 0; font-weight: 600; }
 .md-diagram-warnings-item code { font-weight: 400; font-size: 11px; color: #b45309; }
+.md-diagram-fix { margin-left: auto; flex-shrink: 0; color: #78350f; border: 1px solid #fcd34d; background: #fff; }
+.md-diagram-fix:hover { background: #fef3c7; color: #78350f; }
+.md-diagram-fix:disabled { opacity: 0.7; cursor: progress; }
+.md-diagram-fix .ui-spinner { width: 12px; height: 12px; }
+.md-diagram-fix-proposal { padding: 8px 12px 10px; background: #fffbeb; color: #78350f; font-size: 12px; border-top: 1px solid #fde68a; }
+.md-diagram-fix-proposal p { margin: 0; }
+.md-diagram-fix-title { font-weight: 600; }
+.md-diagram-fix-proposal ul { margin: 4px 0 0; padding-left: 20px; list-style: disc; }
+.md-diagram-fix-actions { display: flex; gap: 8px; margin-top: 8px; }
+.md-diagram-fix-apply { background: #4f46e5; color: #fff; }
+.md-diagram-fix-apply:hover { background: #4338ca; color: #fff; }
 .md-diagram-warnings-message {
     margin: 2px 0 0;
     font-family: "Fira Code", Monaco, Consolas, monospace;

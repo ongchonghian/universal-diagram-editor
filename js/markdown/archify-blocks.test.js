@@ -270,3 +270,77 @@ describe('DiagramBlock when the Archify renderer is not running', () => {
         expect(host.querySelector('iframe')).toBeNull();
     });
 });
+
+describe('Fix layout in a Markdown document', () => {
+    const DATAFLOW = JSON.stringify({
+        schema_version: 1,
+        diagram_type: 'dataflow',
+        stages: [{ label: 'One' }],
+        nodes: [{ id: 'a', type: 'backend', label: 'A', stage: 0, row: 1 }],
+        flows: []
+    }, null, 2);
+    const FIXED = DATAFLOW.replace('"row": 1', '"row": 0');
+    const WARNING = { code: 'shared-box/crossing', message: '"x" (A → B) crosses "y" (A → C) twice.' };
+    let container;
+    let root;
+    beforeEach(() => {
+        globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+        globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        rendererAdapter.render.mockResolvedValue({ svg: null, html: PAGE, error: null, warnings: [WARNING] });
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        delete globalThis.ResizeObserver;
+        vi.unstubAllGlobals();
+    });
+
+    const mount = async (props) => {
+        await renderDiagram('archify', props.code);
+        await act(async () => root.render(React.createElement(DiagramBlock, { ...diagramForFence('dataflow'), line: 5, ...props })));
+    };
+    const button = (text) => [...container.querySelectorAll('button')].find(b => b.textContent.trim() === text);
+
+    it('offers Fix layout for a Dataflow diagram with problems, when the document can be edited', async () => {
+        await mount({ code: DATAFLOW, onReplaceCode: vi.fn() });
+        expect(button('Fix layout')).toBeTruthy();
+    });
+
+    it('leaves Fix layout out of a locked document and of other Archify kinds', async () => {
+        await mount({ code: DATAFLOW });
+        expect(button('Fix layout')).toBeUndefined();
+        await mount({ code: LIFECYCLE, onReplaceCode: vi.fn() });
+        expect(button('Fix layout')).toBeUndefined();
+    });
+
+    it('shows the proposed moves, and replaces the block\'s code only on Apply', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({
+            headers: { get: () => 'application/json' },
+            json: async () => ({ ok: true, found: true, code: FIXED, moves: ['Move A up one row'], before: 1, after: 0 })
+        })));
+        const onReplaceCode = vi.fn(() => true);
+        await mount({ code: DATAFLOW, onReplaceCode });
+        await act(async () => button('Fix layout').click());
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ content: DATAFLOW, problems: 1 });
+        expect(container.textContent).toContain('1 move clears the problem. Every box stays in its stage.');
+        expect(container.textContent).toContain('Move A up one row');
+        expect(onReplaceCode).not.toHaveBeenCalled();
+        await act(async () => button('Apply').click());
+        expect(onReplaceCode).toHaveBeenCalledWith(5, DATAFLOW, FIXED);
+        expect(button('Apply')).toBeUndefined();
+    });
+
+    it('says so when the block changed after the search', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({
+            headers: { get: () => 'application/json' },
+            json: async () => ({ ok: true, found: true, code: FIXED, moves: ['Move A up one row'], before: 1, after: 0 })
+        })));
+        await mount({ code: DATAFLOW, onReplaceCode: () => false });
+        await act(async () => button('Fix layout').click());
+        await act(async () => button('Apply').click());
+        expect(container.textContent).toContain('The diagram\'s code changed after the search');
+    });
+});

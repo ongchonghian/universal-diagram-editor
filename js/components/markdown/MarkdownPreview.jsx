@@ -62,9 +62,11 @@ const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
  * @param {'split'|'read'} layout     split sits beside the editor; read fills the pane, with an outline
  * @param {(line:number)=>void} onGoToLine   show a line in the editor
  * @param {(line:number)=>void} onToggleTask tick or clear the task box on a line
+ * @param {(fenceLine:number, oldCode:string, newCode:string)=>boolean} onReplaceDiagramCode
+ *   replace a diagram block's code, for Fix layout; false when the block has changed since it was drawn
  * @param {object} scrollRef          receives the scrolling element, for scroll sync with the editor
  */
-export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggleTask, scrollRef }) => {
+export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggleTask, onReplaceDiagramCode, scrollRef }) => {
     // Typing stays smooth in a long document: React draws the preview when the editor is idle
     const text = useDeferredValue(source);
     const articleRef = useRef(null);
@@ -77,6 +79,8 @@ export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggle
     goToRef.current = onGoToLine;
     const toggleRef = useRef(onToggleTask);
     toggleRef.current = onToggleTask;
+    const replaceRef = useRef(onReplaceDiagramCode);
+    replaceRef.current = onReplaceDiagramCode;
 
     const setScroller = useCallback((el) => {
         localScrollRef.current = el;
@@ -85,6 +89,7 @@ export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggle
 
     const components = useMemo(() => {
         const goTo = (line) => goToRef.current?.(line);
+        const replaceCode = (fenceLine, oldCode, newCode) => replaceRef.current?.(fenceLine, oldCode, newCode) ?? false;
         const heading = (Tag) => ({ node, children, ...props }) => (
             <Tag {...props}>
                 {children}
@@ -103,7 +108,7 @@ export const MarkdownPreview = ({ source, layout = 'split', onGoToLine, onToggle
                 if (diagram) {
                     // A fence's text ends with a newline, which is not part of the diagram
                     const code = textOf(codeNode).replace(/\n$/, '');
-                    return <DiagramBlock {...diagram} code={code} line={line} onGoToLine={goToRef.current ? goTo : undefined} />;
+                    return <DiagramBlock {...diagram} code={code} line={line} onGoToLine={goToRef.current ? goTo : undefined} onReplaceCode={replaceRef.current ? replaceCode : undefined} />;
                 }
                 return <CodeBlock lang={lang} line={line}>{children}</CodeBlock>;
             },

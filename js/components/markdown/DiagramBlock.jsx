@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cachedDiagram, renderDiagram } from '../../markdown/diagram-cache.js';
-import { layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary } from '../../services/archify.js';
+import { canFixLayout, layoutFixSummary, layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary } from '../../services/archify.js';
+import { useLayoutFix } from '../editors/useLayoutFix.js';
 
 // Waits this long after the last keystroke inside a diagram before drawing it again
 const REDRAW_DELAY_MS = 350;
@@ -91,13 +92,17 @@ const PageFrame = ({ html, label, className, fillBox }) => {
  * One diagram inside a Markdown document: the drawing, with tools to see its code, open it
  * larger, download it and jump to its code in the editor.
  * @param {number} line  the line of the opening fence in the document, from 1
+ * @param {(line:number, oldCode:string, newCode:string)=>boolean} onReplaceCode  replace this block's code;
+ *   with it, an Archify Dataflow diagram with layout problems offers Fix layout
  */
-export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) => {
+export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine, onReplaceCode }) => {
     const [drawing, setDrawing] = useState(() => cachedDiagram(render, code) || null);
     const [busy, setBusy] = useState(!drawing);
     const [showCode, setShowCode] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const dialogRef = useRef(null);
+    const layoutFix = useLayoutFix(code);
+    const [fixNote, setFixNote] = useState(null);
 
     useEffect(() => {
         const hit = cachedDiagram(render, code);
@@ -135,6 +140,15 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
     // The error's line in the whole document: the code starts on the line after the fence
     const errorLine = drawing?.errorLine ? line + drawing.errorLine : null;
     const goTo = (target) => onGoToLine?.(target);
+    const canFix = render === 'archify' && !!onReplaceCode && warnings.length > 0 && canFixLayout(code);
+    const searching = layoutFix.state.status === 'searching';
+    const applyFix = () => {
+        if (!layoutFix.proposal) return;
+        // The block's code is replaced in the editor as one undo step; a changed block is left alone
+        const applied = onReplaceCode(line, code, layoutFix.proposal);
+        layoutFix.dismiss();
+        setFixNote(applied ? null : 'The diagram\'s code changed after the search, so the editor left it as it is. Choose Fix layout again.');
+    };
 
     if (!svg && !html && !error) {
         return (
@@ -189,6 +203,20 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
                         <i className="fas fa-triangle-exclamation" aria-hidden="true"></i>
                         <span className="md-diagram-warnings-title">{layoutWarningsSummary(warnings)}</span>
                         <span className="md-diagram-warnings-hint">{layoutWarningsHint(warnings)}</span>
+                        {canFix && (
+                            <button
+                                type="button"
+                                className="md-text-button md-diagram-fix"
+                                disabled={searching}
+                                aria-busy={searching || undefined}
+                                title="Search for box moves inside each stage that clear these problems. The editor shows the moves before it changes the code."
+                                onClick={(e) => { e.preventDefault(); setFixNote(null); layoutFix.search(warnings.length); }}
+                            >
+                                {searching
+                                    ? <><span className="ui-spinner" aria-hidden="true"></span>Searching…</>
+                                    : <><i className="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Fix layout</>}
+                            </button>
+                        )}
                     </summary>
                     <ul>
                         {warnings.map((w, i) => (
@@ -199,6 +227,24 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
                         ))}
                     </ul>
                 </details>
+            )}
+            {canFix && layoutFix.proposal && (
+                <div className="md-diagram-fix-proposal" role="status">
+                    <p className="md-diagram-fix-title">{layoutFixSummary(layoutFix.state)}. Every box stays in its stage.</p>
+                    <ul>{layoutFix.state.moves.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                    <div className="md-diagram-fix-actions">
+                        <button type="button" className="md-text-button md-diagram-fix-apply" onClick={applyFix}><i className="fas fa-check" aria-hidden="true"></i>Apply</button>
+                        <button type="button" className="md-text-button" onClick={layoutFix.dismiss}>Dismiss</button>
+                    </div>
+                </div>
+            )}
+            {canFix && (fixNote || layoutFix.state.status === 'none' || layoutFix.state.status === 'error') && (
+                <div className="md-diagram-fix-proposal" role="status">
+                    <p>{fixNote || layoutFix.state.message}</p>
+                    <div className="md-diagram-fix-actions">
+                        <button type="button" className="md-text-button" onClick={() => { setFixNote(null); layoutFix.dismiss(); }}>Dismiss</button>
+                    </div>
+                </div>
             )}
             {showCode && <pre className="md-diagram-source"><code>{code}</code></pre>}
 
