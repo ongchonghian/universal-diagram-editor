@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readArchifyDocument } from '../js/services/archify.js';
 import { sharedBoxWarnings } from './shared-box-check.js';
+import { searchLayout } from './layout-fix.js';
 
 export const ARCHIFY_MISSING_MESSAGE =
     'The editor could not find Archify on this computer. Install the Archify skill, or set ARCHIFY_HOME to the Archify folder, then restart the editor.';
@@ -179,6 +180,71 @@ export async function renderArchifyDocument(content, { home = findArchifyHome() 
         const basic = await draw(BASIC_QUALITY);
         if (basic.error) return failed(basic);
         return await drawn(layoutWarnings(`${strict.stderr}\n${strict.stdout}`, tempDir));
+    } finally {
+        await fs.rm(tempDir, { recursive: true, force: true });
+    }
+}
+
+// The search stops trying new moves after this long, and proposes the best layout it has found
+const FIX_SEARCH_MS = 20000;
+
+/** The indent the author used: a tab, or the number of spaces before the first indented line. */
+const indentOf = (content) => {
+    const match = /\n([ \t]+)\S/.exec(content);
+    if (!match) return 2;
+    return match[1].startsWith('\t') ? '\t' : match[1].length;
+};
+
+/**
+ * Search for box moves that clear the layout problems in a Dataflow diagram, with no LLM.
+ * Each candidate is drawn with Archify's stricter check (or the profile the code chooses), so a
+ * proposal never brings back a problem that Archify would report. The proposal keeps every box in its
+ * stage and the author's indent; only rows change.
+ * `problemsNow` is the number of problems the editor shows for the current drawing.
+ * @returns {Promise<{ok: true, found: false, message: string} | {ok: true, found: true, code: string, moves: string[], before: number, after: number} | {ok: false, code: string, error: string}>}
+ */
+export async function fixArchifyLayout(content, problemsNow, { home = findArchifyHome(), searchMs = FIX_SEARCH_MS } = {}) {
+    const doc = readArchifyDocument(content);
+    if (doc.error) return { ok: false, code: 'invalid-document', error: doc.error };
+    if (doc.type !== 'dataflow') return { ok: false, code: 'unsupported', error: 'The editor can rearrange Dataflow diagrams only.' };
+    if (!home) return { ok: false, code: 'archify-missing', error: ARCHIFY_MISSING_MESSAGE };
+
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'diagram-editor-archify-fix-'));
+    try {
+        const authorChoice = setsQualityProfile(content);
+        let count = 0;
+        const layoutOf = async (draft) => {
+            const input = path.join(tempDir, `candidate-${count++}.json`);
+            const code = withoutNamePanel(JSON.stringify(draft));
+            await fs.writeFile(input, authorChoice ? code : withQualityProfile(code, STRICT_QUALITY), 'utf8');
+            const { error, stdout } = await run(
+                process.execPath,
+                [path.join(home, 'bin', 'archify.mjs'), 'validate', doc.type, input, '--layout-json'],
+                { cwd: tempDir, timeout: RENDER_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }
+            );
+            if (error) return null;
+            try { return JSON.parse(stdout); } catch (e) { return null; }
+        };
+        const result = await searchLayout(JSON.parse(content), {
+            layoutOf,
+            problemsNow: Number.isInteger(problemsNow) && problemsNow >= 0 ? problemsNow : undefined,
+            deadline: Date.now() + searchMs
+        });
+        if (!result) {
+            return {
+                ok: true,
+                found: false,
+                message: 'The editor found no row change that leaves fewer problems. Moving a box to another stage may help, but a stage says what a box does, so the editor leaves that to you.'
+            };
+        }
+        return {
+            ok: true,
+            found: true,
+            code: JSON.stringify(result.doc, null, indentOf(content)),
+            moves: result.moves,
+            before: result.before,
+            after: result.after
+        };
     } finally {
         await fs.rm(tempDir, { recursive: true, force: true });
     }

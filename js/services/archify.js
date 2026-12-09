@@ -20,6 +20,9 @@ export const ARCHIFY_DIAGRAM_TYPES = Object.keys(ARCHIFY_DIAGRAM_LABELS);
 
 export const ARCHIFY_RENDER_PATH = '/api/archify/render';
 
+// The editor's server searches here for box moves that clear a Dataflow diagram's layout problems
+export const ARCHIFY_FIX_LAYOUT_PATH = '/api/archify/fix-layout';
+
 export const ARCHIFY_UNAVAILABLE_MESSAGE =
     'Archify diagrams are drawn by the Archify renderer on this computer. Start the editor with "npm run dev" to draw this diagram.';
 
@@ -135,3 +138,46 @@ export async function renderArchify(code, fetchImpl = globalThis.fetch) {
     if (body.ok && typeof body.html === 'string') return { html: body.html, error: null, warnings: readWarnings(body.warnings) };
     return { html: null, error: { message: body.error || 'Archify could not draw the diagram.' }, errorLine: body.line ?? null };
 }
+
+/** True when the editor can search for box moves that clear the code's layout problems: Dataflow diagrams only. */
+export const canFixLayout = (code) => readArchifyDocument(code || '').type === 'dataflow';
+
+/**
+ * Ask the editor's server to search for box moves that clear a Dataflow diagram's layout problems,
+ * with no LLM. `problems` is the number of problems the warning bar shows, which a proposal must reduce.
+ * The server only moves boxes between rows inside their stage, and draws every candidate with Archify.
+ * @returns {Promise<{status: 'found', code: string, moves: string[], before: number, after: number} | {status: 'none' | 'error', message: string}>}
+ */
+export async function fixArchifyLayout(code, problems, fetchImpl = globalThis.fetch) {
+    let body;
+    try {
+        const response = await fetchImpl(ARCHIFY_FIX_LAYOUT_PATH, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: code, problems })
+        });
+        if (!(response.headers.get('content-type') || '').includes('application/json')) {
+            return { status: 'error', message: ARCHIFY_UNAVAILABLE_MESSAGE };
+        }
+        body = await response.json();
+    } catch (e) {
+        return { status: 'error', message: ARCHIFY_UNAVAILABLE_MESSAGE };
+    }
+    if (!body.ok) return { status: 'error', message: body.error || 'The editor could not search for a better layout.' };
+    if (!body.found || typeof body.code !== 'string') return { status: 'none', message: body.message || 'The editor found no row change that leaves fewer problems.' };
+    return {
+        status: 'found',
+        code: body.code,
+        moves: Array.isArray(body.moves) ? body.moves.filter(m => typeof m === 'string') : [],
+        before: body.before,
+        after: body.after
+    };
+}
+
+/** One line that sums up a layout proposal, such as "2 moves clear all 3 problems". */
+export const layoutFixSummary = ({ moves, before, after }) => {
+    const changes = `${moves.length} move${moves.length === 1 ? '' : 's'}`;
+    const verb = moves.length === 1 ? 'clears' : 'clear';
+    if (after === 0) return before === 1 ? `${changes} ${verb} the problem` : `${changes} ${verb} all ${before} problems`;
+    return `${changes} leave${moves.length === 1 ? 's' : ''} ${after} of ${before} problems`;
+};
