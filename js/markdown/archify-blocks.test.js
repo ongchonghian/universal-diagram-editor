@@ -13,7 +13,7 @@ import { rendererAdapter } from '../services/RendererAdapter.js';
 import { ARCHIFY_UNAVAILABLE_MESSAGE } from '../services/archify.js';
 import { cachedDiagram, clearDiagramCache, renderDiagram } from './diagram-cache.js';
 import { diagramForFence } from './fences.js';
-import { DiagramBlock } from '../components/markdown/DiagramBlock.jsx';
+import { DiagramBlock, MIN_PAGE_WIDTH, PAGE_HEIGHT, pageScale } from '../components/markdown/DiagramBlock.jsx';
 
 const LIFECYCLE = JSON.stringify({
     schema_version: 3,
@@ -78,7 +78,8 @@ describe('DiagramBlock with an Archify page', () => {
         expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-downloads');
         expect(frame.getAttribute('title')).toBe('Archify diagram');
         expect(frame.className).toBe('md-diagram-frame');
-        expect(frame.parentElement.className).toBe('md-diagram-canvas is-page');
+        expect(frame.parentElement.className).toBe('md-diagram-frame-box');
+        expect(frame.parentElement.parentElement.className).toBe('md-diagram-canvas is-page');
         // The page's script must never run in the editor's own document
         expect(out).not.toContain('allow-same-origin');
         expect(out).not.toContain('<script');
@@ -115,6 +116,70 @@ describe('DiagramBlock with an Archify page', () => {
         // The fence is on line 3, so line 2 of the diagram is line 5 of the document
         expect(out).toContain('Go to line 5');
         expect(out).not.toContain('<iframe');
+    });
+});
+
+describe('An Archify page in a narrow pane', () => {
+    it('scales a page down only when the box is narrower than the page needs', () => {
+        expect(pageScale(MIN_PAGE_WIDTH)).toBe(1);
+        expect(pageScale(1200)).toBe(1);
+        expect(pageScale(MIN_PAGE_WIDTH / 2)).toBe(0.5);
+        // A box that has no width yet, such as a hidden one, is left as it is
+        expect(pageScale(0)).toBe(1);
+    });
+
+    describe('in the document', () => {
+        let container;
+        let root;
+        let resize;
+        beforeEach(() => {
+            globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+            container = document.createElement('div');
+            document.body.appendChild(container);
+            root = createRoot(container);
+            // jsdom has no layout: each box reports the size the test gives it
+            resize = null;
+            globalThis.ResizeObserver = class {
+                constructor(callback) { resize = callback; }
+                observe() {}
+                disconnect() {}
+            };
+        });
+        afterEach(() => {
+            act(() => root.unmount());
+            container.remove();
+            delete globalThis.ResizeObserver;
+        });
+
+        const frameIn = async (width, height = 560) => {
+            Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
+            Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => height });
+            try {
+                await renderDiagram('archify', LIFECYCLE);
+                await act(async () => root.render(block()));
+                await act(async () => resize?.());
+                return container.querySelector('iframe');
+            } finally {
+                delete HTMLElement.prototype.clientWidth;
+                delete HTMLElement.prototype.clientHeight;
+            }
+        };
+
+        it('draws the page wider and scales the whole frame down to a narrow box', async () => {
+            const frame = await frameIn(400);
+            expect(frame.style.width).toBe(`${MIN_PAGE_WIDTH}px`);
+            expect(frame.style.height).toBe(`${PAGE_HEIGHT}px`);
+            expect(frame.style.transform).toBe('scale(0.5)');
+            // The box keeps the frame's shape, so the reader sees what a wide pane shows, only smaller
+            expect(frame.parentElement.style.height).toBe(`${PAGE_HEIGHT / 2}px`);
+            expect(frame.parentElement.dataset.scaled).toBe('true');
+        });
+
+        it('leaves the page at its own size in a box that is wide enough', async () => {
+            const frame = await frameIn(1000);
+            expect(frame.getAttribute('style')).toBeNull();
+            expect(frame.parentElement.dataset.scaled).toBeUndefined();
+        });
     });
 });
 
