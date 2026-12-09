@@ -106,30 +106,31 @@ function buildReplacementPatterns(lib, currentVersion, newVersion) {
     const escapedCurrent = escapeRegex(currentVersion);
     const packageName = escapeRegex(lib.package);
     
+    // Each pattern starts at the CDN host, so updating 'react' can't rewrite '@xyflow/react@…'
     switch (lib.cdn) {
         case 'unpkg':
-            // Pattern: package@version/ or package@version?
+            // Pattern: unpkg.com/package@version/ or unpkg.com/package@version?
             patterns.push({
-                searchPattern: `(${packageName}@)${escapedCurrent}([/?'"\`])`,
+                searchPattern: `(unpkg\\.com/${packageName}@)${escapedCurrent}([/?'"\`])`,
                 replacement: `$1${newVersion}$2`,
                 description: `unpkg ${lib.package}`
             });
             break;
-            
+
         case 'cdnjs':
-            // Pattern: /package/version/
+            // Pattern: /ajax/libs/package/version/
             patterns.push({
-                searchPattern: `(/${lib.package}/)${escapedCurrent}(/)`,
+                searchPattern: `(/ajax/libs/${packageName}/)${escapedCurrent}(/)`,
                 replacement: `$1${newVersion}$2`,
                 description: `cdnjs ${lib.package}`
             });
             break;
-            
+
         case 'esm.sh':
         case 'jsr':
-            // Pattern: package@version? or package@version' or package@version"
+            // Pattern: esm.sh/[jsr/]package@version followed by ?, ', " or `
             patterns.push({
-                searchPattern: `(${packageName}@)${escapedCurrent}([?'"\`])`,
+                searchPattern: `(esm\\.sh/(?:jsr/)?${packageName}@)${escapedCurrent}([?'"\`])`,
                 replacement: `$1${newVersion}$2`,
                 description: `esm.sh ${lib.package}`
             });
