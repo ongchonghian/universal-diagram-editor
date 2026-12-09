@@ -35,14 +35,56 @@ const downloadFile = (text, type, fileName) => {
  * The drawing itself. An SVG goes straight into the page; a whole page, which Archify returns,
  * goes into a sandboxed frame.
  */
-const Drawing = ({ svg, html, label, className }) => (html
-    ? (
-        <div className={`${className} is-page`}>
-            <iframe title={`${label} diagram`} srcDoc={html} sandbox={PAGE_SANDBOX} className="md-diagram-frame" />
-        </div>
-    )
+const Drawing = ({ svg, html, label, className, fillBox = false }) => (html
+    ? <PageFrame html={html} label={label} className={className} fillBox={fillBox} />
     : <div className={className} dangerouslySetInnerHTML={{ __html: svg }} />
 );
+
+// An Archify page shrinks its diagram to fit down to a page about 760 px wide; a narrower page
+// cuts off the diagram's right side. A frame narrower than this draws the page at this width
+// and scales it down, so the whole diagram stays in view.
+export const MIN_PAGE_WIDTH = 800;
+// The frame's height in the document; markdown.css gives .md-diagram-frame-box the same height
+export const PAGE_HEIGHT = 560;
+
+/** The scale that fits a page drawn MIN_PAGE_WIDTH wide into a box `width` wide: 1 when it fits already. */
+export const pageScale = (width) => (width > 0 && width < MIN_PAGE_WIDTH ? width / MIN_PAGE_WIDTH : 1);
+
+/**
+ * A sandboxed frame for a whole page, scaled down to fit a narrow box.
+ * In the document, a scaled frame keeps its shape: it shows what a frame MIN_PAGE_WIDTH by
+ * PAGE_HEIGHT shows, only smaller. With fillBox, as in Open larger, the page fills the box's height.
+ */
+const PageFrame = ({ html, label, className, fillBox }) => {
+    const boxRef = useRef(null);
+    const [box, setBox] = useState({ scale: 1, height: 0 });
+
+    useEffect(() => {
+        const element = boxRef.current;
+        if (!element || typeof ResizeObserver === 'undefined') return undefined;
+        const measure = () => setBox({ scale: pageScale(element.clientWidth), height: element.clientHeight });
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
+    // Drawn MIN_PAGE_WIDTH wide, then scaled back to the box's width
+    const scaled = box.scale < 1 && (!fillBox || box.height > 0);
+    const pageHeight = fillBox ? box.height / box.scale : PAGE_HEIGHT;
+    const style = scaled
+        ? { width: `${MIN_PAGE_WIDTH}px`, height: `${pageHeight}px`, transform: `scale(${box.scale})` }
+        : undefined;
+    const boxStyle = scaled && !fillBox ? { height: `${PAGE_HEIGHT * box.scale}px` } : undefined;
+
+    return (
+        <div className={`${className} is-page`}>
+            <div ref={boxRef} className="md-diagram-frame-box" style={boxStyle} data-scaled={scaled || undefined}>
+                <iframe title={`${label} diagram`} srcDoc={html} sandbox={PAGE_SANDBOX} className="md-diagram-frame" style={style} />
+            </div>
+        </div>
+    );
+};
 
 /**
  * One diagram inside a Markdown document: the drawing, with tools to see its code, open it
@@ -152,7 +194,7 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
                         <button type="button" className="md-lightbox-close" onClick={() => setExpanded(false)} aria-label="Close the larger diagram">
                             <i className="fas fa-xmark" aria-hidden="true"></i>
                         </button>
-                        <Drawing svg={svg} html={html} label={label} className="md-lightbox-canvas" />
+                        <Drawing svg={svg} html={html} label={label} className="md-lightbox-canvas" fillBox />
                     </div>
                 )}
             </dialog>

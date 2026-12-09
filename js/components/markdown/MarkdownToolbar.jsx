@@ -1,19 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { toggleWrap, insertLink, toggleLinePrefix, setHeading, insertBlock, tableBlock } from '../../markdown/format.js';
+import { ARCHIFY_STARTERS, archifyBlock } from '../../markdown/archify-starters.js';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? '⌘' : 'Ctrl+';
 const SHIFT = isMac ? '⇧' : 'Shift+';
 
 // Diagram blocks the Insert menu offers; `$0…$0` marks the text selected after inserting
-const DIAGRAMS = [
+export const DIAGRAMS = [
     { label: 'Mermaid flowchart', block: '```mermaid\nflowchart LR\n    A[$0Start$0] --> B{Decision}\n    B -- Yes --> C[Do the work]\n    B -- No --> D[Stop]\n```' },
     { label: 'Mermaid sequence', block: '```mermaid\nsequenceDiagram\n    participant U as $0User$0\n    participant S as Service\n    U->>S: Request\n    S-->>U: Response\n```' },
     { label: 'Mermaid timeline', block: '```mermaid\ngantt\n    dateFormat YYYY-MM-DD\n    section $0Work$0\n    First task  :a1, 2027-01-04, 5d\n    Second task :after a1, 3d\n```' },
     { label: 'PlantUML sequence', block: '```plantuml\n@startuml\nactor $0User$0\nUser -> Service: Request\nService --> User: Response\n@enduml\n```' },
     { label: 'GraphViz graph', block: '```dot\ndigraph {\n    rankdir=LR;\n    "$0Start$0" -> "Middle" -> "End";\n}\n```' },
     { label: 'D2 diagram', block: '```d2\n$0user$0 -> api: Request\napi -> database: Query\n```' },
-    { label: 'Vega-Lite chart', block: '```vega-lite\n{\n  "data": {"values": [{"month": "Jan", "orders": 28}, {"month": "Feb", "orders": 55}, {"month": "Mar", "orders": 43}]},\n  "mark": "bar",\n  "encoding": {\n    "x": {"field": "month", "type": "ordinal", "sort": null},\n    "y": {"field": "orders", "type": "quantitative"}\n  }\n}\n```' }
+    { label: 'Vega-Lite chart', block: '```vega-lite\n{\n  "data": {"values": [{"month": "Jan", "orders": 28}, {"month": "Feb", "orders": 55}, {"month": "Mar", "orders": 43}]},\n  "mark": "bar",\n  "encoding": {\n    "x": {"field": "month", "type": "ordinal", "sort": null},\n    "y": {"field": "orders", "type": "quantitative"}\n  }\n}\n```' },
+    // Drawn by the editor's own server (see server/archify-render.js), so these need `npm run dev` or `npm run preview`
+    ...ARCHIFY_STARTERS.map(starter => ({ label: starter.label, group: 'Archify', block: archifyBlock(starter) }))
 ];
 
 const HEADINGS = [
@@ -37,6 +40,15 @@ const ToolButton = ({ icon, label, shortcut, onClick, disabled }) => (
 );
 
 const Divider = () => <span className="w-px h-5 bg-slate-200 mx-1 shrink-0" aria-hidden="true"></span>;
+
+/** Splits menu items into runs that share a `group`, in order; items with no group form a run of their own. */
+export const menuGroups = (items) => items.reduce((runs, item) => {
+    const group = item.group || null;
+    const last = runs[runs.length - 1];
+    if (last && last.group === group) last.entries.push(item);
+    else runs.push({ group, entries: [item] });
+    return runs;
+}, []);
 
 /** A button that opens a short list of choices. Escape or a click elsewhere closes it. */
 const MenuButton = ({ icon, label, items, onPick, disabled, wide }) => {
@@ -90,18 +102,29 @@ const MenuButton = ({ icon, label, items, onPick, disabled, wide }) => {
             </button>
             {open && (
                 // No entrance animation: a menu appears at once, so it never feels slow
-                <div ref={listRef} role="menu" aria-label={label} style={{ top: open.top, left: open.left }} className={`fixed z-40 ${wide ? 'min-w-[200px]' : 'min-w-[150px]'} bg-white rounded-lg shadow-lg ring-1 ring-slate-900/10 py-1`}>
-                    {items.map(item => (
-                        <button
-                            key={item.label}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => { setOpen(null); onPick(item); }}
-                            className={`w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none ${item.className || 'text-[13px]'}`}
-                        >
-                            {item.label}
-                        </button>
-                    ))}
+                // A long menu scrolls inside the window instead of running off its bottom edge
+                <div ref={listRef} role="menu" aria-label={label} style={{ top: open.top, left: open.left, maxHeight: `calc(100vh - ${open.top + 8}px)` }} className={`fixed z-40 ${wide ? 'min-w-[200px]' : 'min-w-[150px]'} overflow-y-auto bg-white rounded-lg shadow-lg ring-1 ring-slate-900/10 py-1`}>
+                    {menuGroups(items).map(({ group, entries }) => {
+                        const buttons = entries.map(item => (
+                            <button
+                                key={item.label}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => { setOpen(null); onPick(item); }}
+                                className={`w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none ${item.className || 'text-[13px]'}`}
+                            >
+                                {item.label}
+                            </button>
+                        ));
+                        return group
+                            ? (
+                                <div key={group} role="group" aria-label={group} className="mt-1 pt-1 border-t border-slate-100">
+                                    <div aria-hidden="true" className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{group}</div>
+                                    {buttons}
+                                </div>
+                            )
+                            : <React.Fragment key="ungrouped">{buttons}</React.Fragment>;
+                    })}
                 </div>
             )}
         </div>

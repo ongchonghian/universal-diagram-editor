@@ -47,7 +47,7 @@ Markdown is a notation in the **Documents** group. A Markdown document is text, 
 We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and shadcn styles, and over complete editors such as Vditor. Neither option would use the app's own renderer or Kroki address.
 
 ## How a diagram block is drawn
-1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki. `archify` maps to the `archify` type.
+1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki. `archify`, and the Archify diagram kinds such as `lifecycle`, map to the `archify` type.
 2. `DiagramBlock` asks `diagram-cache.js` for the drawing. The cache calls `rendererAdapter.render()`, so Mermaid draws in the browser, Archify goes to the editor's own server, and other languages go to the configured Kroki server. Finished drawings are kept in a cache of up to 80 entries. Remounting a block, or typing elsewhere in the document, then never sends an unchanged diagram to the server again. Network failures are not cached, and neither is a missing Archify renderer.
 3. While the writer types inside a block, the old drawing stays on screen, dimmed. The block redraws 350 ms after the last change.
 4. When drawing fails, the block shows the error, the source and **Go to line N**. N is the error's line in the whole document: the fence line plus the error's line inside the diagram.
@@ -55,9 +55,9 @@ We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and s
 `RendererAdapter` gives each Mermaid render a unique id, using a counter, so several diagrams can draw in the same millisecond.
 
 ## Archify blocks
-A ` ```archify ` block holds one Archify JSON document, the same code as the Archify notation (see Specialized Diagram Formats). Archify returns a whole viewer page instead of an SVG, so the block differs from the others in four ways:
+A ` ```archify ` block holds one Archify JSON document, the same code as the Archify notation (see Specialized Diagram Formats). A block can also be named after its diagram kind: ` ```architecture `, ` ```workflow `, ` ```sequence `, ` ```dataflow `, ` ```lifecycle `, ` ```timeline ` or ` ```waterfall `. The renderer reads the kind from the code's `diagram_type`, so the name only sets the block's label. ERD, class and tree diagrams use ` ```archify `, because ` ```erd ` is Kroki's ERD and "class" and "tree" are common code languages. Archify returns a whole viewer page instead of an SVG, so the block differs from the others in four ways:
 - The cache keeps the page as `html`, and a drawing with `html` counts as a success.
-- `DiagramBlock` shows the page in a frame with `sandbox="allow-scripts allow-downloads"`, the same sandbox as `PreviewPanel`. The sandbox never includes `allow-same-origin`, so the viewer's script cannot read the editor's stored data. The frame is 560 px tall in the document and fills the window in **Open larger**.
+- `DiagramBlock` shows the page in a frame with `sandbox="allow-scripts allow-downloads"`, the same sandbox as `PreviewPanel`. The sandbox never includes `allow-same-origin`, so the viewer's script cannot read the editor's stored data. The frame is 560 px tall in the document and fills the window in **Open larger**. An Archify page shrinks its diagram to fit down to about 760 px wide, then cuts off the right side. So in a box narrower than `MIN_PAGE_WIDTH` (800 px), `PageFrame` draws the page 800 px wide and scales it down to the box's width. In the document it shortens the box by the same factor, so a narrow pane shows the whole diagram, only smaller; in **Open larger** the page fills the window's height.
 - The download button saves the page as an `.html` file instead of an `.svg` file.
 - **Export as HTML** (`export-html.js`) keeps the frame and its page, with the same sandbox. The exported page has no scripts of its own; the viewer's script runs only inside the frame.
 
@@ -91,6 +91,8 @@ The `rehypeSourceLines` plugin in `MarkdownPreview.jsx` copies each block's firs
 
 ## Editing
 `MarkdownToolbar` runs commands from `format.js`: headings, bold, italic, strikethrough, inline code, links, lists, task lists, quotes, tables, code blocks, divider lines and diagram blocks. Each command takes `{ value, start, end }` and returns the same shape. `MonacoWrapper.transform()` applies the result as one undo step and sets the new selection. The commands are pure functions, so `markdown.test.js` tests them without Monaco.
+
+The **Diagram** menu inserts a starter block from `DIAGRAMS` in `MarkdownToolbar.jsx`: Mermaid, PlantUML, GraphViz, D2 and Vega-Lite, then one starter for each of Archify's ten kinds under an **Archify** heading. Each starter selects one name after inserting, so the writer can type over it. The Archify starters live in `js/markdown/archify-starters.js`; `archifyBlock()` writes each as a ` ```archify ` block with the selection markers inside the JSON title, so the code stays valid. Each starter sets `meta.feedback_links` to `false`, so its drawn page leaves out Archify's name panel. `archify-blocks.test.js` checks that every block parses, and `server/archify-render.test.js` draws every starter with Archify when Archify is installed. Menu items with the same `group` share a heading (`menuGroups()`), and a menu taller than the window scrolls.
 
 The keyboard shortcuts are Cmd/Ctrl+B, I, K and E, and Cmd/Ctrl+Shift+X. The toolbar registers them as Monaco actions with the precondition `editorLangId == markdown`, so the other notations keep Monaco's own keys.
 
