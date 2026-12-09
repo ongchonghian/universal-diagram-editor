@@ -2,30 +2,71 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '../common.jsx';
 import { getPlantUmlSnippets } from '../../utils/plantUmlUtils.js';
 import { MERMAID_SNIPPETS } from '../../config.js';
-import { layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary } from '../../services/archify.js';
+import { layoutFixSummary, layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary } from '../../services/archify.js';
 
 /**
  * The layout problems Archify's stricter check found in a diagram that still drew, above the diagram.
  * The list starts closed, so the diagram keeps most of the panel.
+ * With `layoutFix`, the bar offers Fix layout: the editor searches for box moves with no LLM and shows
+ * what it would change. The code changes only when the writer chooses Apply.
+ * `layoutFix` is { status: 'idle' | 'searching' | 'found' | 'none' | 'error', ... } from the code view.
  */
-export const LayoutWarnings = ({ warnings }) => (
-    <details className="group shrink-0 border-b border-amber-200 bg-amber-50 text-amber-900">
-        <summary className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
-            <i className="fas fa-exclamation-triangle text-amber-600" aria-hidden="true"></i>
-            <span className="font-semibold whitespace-nowrap">{layoutWarningsSummary(warnings)}</span>
-            <span className="text-amber-700 truncate min-w-0">{layoutWarningsHint(warnings)}</span>
-            <i className="fas fa-chevron-down ml-auto text-[10px] text-amber-600 transition-transform group-open:rotate-180" aria-hidden="true"></i>
-        </summary>
-        <ul className="px-3 pb-3 space-y-2 max-h-48 overflow-auto ui-scroll">
-            {warnings.map((w, i) => (
-                <li key={i} className="text-xs leading-relaxed">
-                    <p className="font-semibold">{layoutProblemTitle(w.code)} <span className="font-normal text-amber-700 font-mono text-[11px]">{w.code}</span></p>
-                    <p className="mt-0.5 font-mono text-[11px] text-amber-800 whitespace-pre-wrap break-words">{w.message}</p>
-                </li>
-            ))}
-        </ul>
-    </details>
-);
+export const LayoutWarnings = ({ warnings, layoutFix = null, onFixLayout, onApplyLayoutFix, onDismissLayoutFix }) => {
+    const searching = layoutFix?.status === 'searching';
+    return (
+        <div className="shrink-0 border-b border-amber-200 bg-amber-50 text-amber-900">
+            <details className="group">
+                <summary className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+                    <i className="fas fa-exclamation-triangle text-amber-600" aria-hidden="true"></i>
+                    <span className="font-semibold whitespace-nowrap">{layoutWarningsSummary(warnings)}</span>
+                    <span className="text-amber-700 truncate min-w-0">{layoutWarningsHint(warnings)}</span>
+                    <span className="ml-auto flex items-center gap-2 shrink-0">
+                        {layoutFix && onFixLayout && (
+                            <Button
+                                variant="secondary"
+                                size="xs"
+                                icon={searching ? undefined : 'fas fa-wand-magic-sparkles'}
+                                disabled={searching}
+                                aria-busy={searching}
+                                title="Search for box moves inside each stage that clear these problems. The editor shows the moves before it changes the code."
+                                onClick={(e) => { e.preventDefault(); onFixLayout(); }}
+                            >
+                                {searching ? <><span className="ui-spinner mr-1.5 align-[-2px]"></span>Searching…</> : 'Fix layout'}
+                            </Button>
+                        )}
+                        <i className="fas fa-chevron-down text-[10px] text-amber-600 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+                    </span>
+                </summary>
+                <ul className="px-3 pb-3 space-y-2 max-h-48 overflow-auto ui-scroll">
+                    {warnings.map((w, i) => (
+                        <li key={i} className="text-xs leading-relaxed">
+                            <p className="font-semibold">{layoutProblemTitle(w.code)} <span className="font-normal text-amber-700 font-mono text-[11px]">{w.code}</span></p>
+                            <p className="mt-0.5 font-mono text-[11px] text-amber-800 whitespace-pre-wrap break-words">{w.message}</p>
+                        </li>
+                    ))}
+                </ul>
+            </details>
+            {layoutFix?.status === 'found' && (
+                <div className="px-3 pb-2 text-xs" role="status">
+                    <p className="font-semibold">{layoutFixSummary(layoutFix)}. Every box stays in its stage.</p>
+                    <ul className="mt-1 list-disc pl-5 space-y-0.5">
+                        {layoutFix.moves.map((m, i) => <li key={i}>{m}</li>)}
+                    </ul>
+                    <div className="mt-2 flex gap-2">
+                        <Button variant="primary" size="xs" icon="fas fa-check" onClick={onApplyLayoutFix}>Apply</Button>
+                        <Button variant="ghost" size="xs" onClick={onDismissLayoutFix}>Dismiss</Button>
+                    </div>
+                </div>
+            )}
+            {(layoutFix?.status === 'none' || layoutFix?.status === 'error') && (
+                <div className="px-3 pb-2 text-xs flex items-start gap-2" role="status">
+                    <p className="flex-1">{layoutFix.message}</p>
+                    <Button variant="ghost" size="xs" onClick={onDismissLayoutFix}>Dismiss</Button>
+                </div>
+            )}
+        </div>
+    );
+};
 
 export const PreviewPanel = ({ 
     svgContent, 
@@ -49,7 +90,11 @@ export const PreviewPanel = ({
     isFixing = false,
     fixMessage = null, // The result of the last Fix attempt: { tone: 'error' | 'warning', text }
     designOnly = false, // The code is drawn only in Design view (a C4 model written as JSON)
-    onOpenDesign
+    onOpenDesign,
+    layoutFix = null, // The Fix layout search for an Archify Dataflow diagram; null hides the button
+    onFixLayout,
+    onApplyLayoutFix,
+    onDismissLayoutFix
 }) => {
     const containerRef = useRef(null);
     const [selectedText, setSelectedText] = useState(null);
@@ -167,7 +212,7 @@ export const PreviewPanel = ({
             // so the script cannot read the editor's saved drafts or API keys.
             return (
                 <>
-                    {warnings.length > 0 && <LayoutWarnings warnings={warnings} />}
+                    {warnings.length > 0 && <LayoutWarnings warnings={warnings} layoutFix={layoutFix} onFixLayout={onFixLayout} onApplyLayoutFix={onApplyLayoutFix} onDismissLayoutFix={onDismissLayoutFix} />}
                     <iframe
                         title="Diagram preview"
                         srcDoc={htmlContent}

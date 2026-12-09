@@ -12,6 +12,7 @@ import { hasTemplates, getStarterCode, getBlankCode } from '../../notations.js';
 import { MarkdownToolbar } from '../markdown/MarkdownToolbar.jsx';
 import { LazyPanel, lazyNamed } from '../LazyPanel.jsx';
 import { toggleTaskAt } from '../../markdown/format.js';
+import { canFixLayout, fixArchifyLayout } from '../../services/archify.js';
 
 // The Markdown preview brings in the Markdown parser, highlighting and maths, so it loads the
 // first time someone opens a Markdown document
@@ -120,6 +121,31 @@ export const CodeEditorView = ({
 
     // A new error, or a new diagram, makes the last Fix message out of date
     useEffect(() => { setFixMessage(null); }, [previewError, diagramType]);
+
+    // Fix layout: the editor's server searches for box moves that clear an Archify Dataflow diagram's
+    // layout problems, with no LLM. `base` is the code the search started from, so an edit made while
+    // the search runs, or after it, drops the proposal instead of overwriting the writer's change.
+    const [layoutFix, setLayoutFix] = useState({ status: 'idle' });
+    useEffect(() => {
+        setLayoutFix(current => (current.status === 'idle' || current.base === textInput ? current : { status: 'idle' }));
+    }, [textInput]);
+    const showFixLayout = diagramType === 'archify' && !readOnly && canFixLayout(textInput);
+
+    const handleFixLayout = async () => {
+        if (layoutFix.status === 'searching') return;
+        const base = textInput;
+        setLayoutFix({ status: 'searching', base });
+        const result = await fixArchifyLayout(base, (previewWarnings || []).length);
+        setLayoutFix(current => (current.base === base ? { ...result, base } : current));
+    };
+
+    const handleApplyLayoutFix = () => {
+        if (layoutFix.status !== 'found' || layoutFix.base !== textInput) return;
+        // Written as one undo step, so Ctrl+Z in the editor restores the earlier layout
+        if (editorRef.current?.applyEdits) editorRef.current.applyEdits(layoutFix.code);
+        else setTextInput(layoutFix.code);
+        setLayoutFix({ status: 'idle' });
+    };
 
     // Handle snippet insertion from toolbar
     const handleSnippetInsert = useCallback((code, mode = 'cursor') => {
@@ -409,6 +435,10 @@ export const CodeEditorView = ({
                 diagramType={diagramType}
                 designOnly={isC4Json}
                 onOpenDesign={onOpenDesign}
+                layoutFix={showFixLayout ? layoutFix : null}
+                onFixLayout={handleFixLayout}
+                onApplyLayoutFix={handleApplyLayoutFix}
+                onDismissLayoutFix={() => setLayoutFix({ status: 'idle' })}
             />
             )}
         </div>

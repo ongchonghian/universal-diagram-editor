@@ -1,6 +1,6 @@
 // Gives the editor's server (npm run dev, npm run preview) an address that draws Archify diagrams.
-import { ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
-import { renderArchifyDocument } from './archify-render.js';
+import { ARCHIFY_FIX_LAYOUT_PATH, ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
+import { fixArchifyLayout, renderArchifyDocument } from './archify-render.js';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -27,8 +27,9 @@ const send = (res, status, body) => {
     res.end(JSON.stringify(body));
 };
 
-export const archifyMiddleware = (render = renderArchifyDocument) => async (req, res, next) => {
-    if ((req.url || '').split('?')[0] !== ARCHIFY_RENDER_PATH) return next();
+export const archifyMiddleware = (render = renderArchifyDocument, fixLayout = fixArchifyLayout) => async (req, res, next) => {
+    const address = (req.url || '').split('?')[0];
+    if (address !== ARCHIFY_RENDER_PATH && address !== ARCHIFY_FIX_LAYOUT_PATH) return next();
     if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'Send the diagram with POST.' });
     // A JSON body makes a browser ask this server for permission before another website can post here.
     // This server never grants that permission, so only the editor's own page can start a render.
@@ -36,9 +37,9 @@ export const archifyMiddleware = (render = renderArchifyDocument) => async (req,
         return send(res, 415, { ok: false, error: 'Send the diagram as application/json.' });
     }
     try {
-        const { content } = JSON.parse(await readBody(req));
+        const { content, problems } = JSON.parse(await readBody(req));
         if (typeof content !== 'string' || !content.trim()) return send(res, 400, { ok: false, error: 'The request holds no diagram code.' });
-        const result = await render(content);
+        const result = address === ARCHIFY_FIX_LAYOUT_PATH ? await fixLayout(content, problems) : await render(content);
         return send(res, result.ok || result.code !== 'archify-missing' ? 200 : 503, result);
     } catch (e) {
         if (e.message === 'too-large') return send(res, 413, { ok: false, error: 'The diagram code is larger than 2 MB.' });

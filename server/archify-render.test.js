@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { getStarterCode } from '../js/notations.js';
-import { ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
+import { ARCHIFY_FIX_LAYOUT_PATH, ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
 import {
     findArchifyHome, renderArchifyDocument, withoutNamePanel, withoutRendererCredit, ARCHIFY_MISSING_MESSAGE,
-    setsQualityProfile, withQualityProfile, layoutWarnings
+    setsQualityProfile, withQualityProfile, layoutWarnings, fixArchifyLayout
 } from './archify-render.js';
 import { archifyMiddleware } from './vite-plugin-archify.js';
 import { ARCHIFY_STARTERS } from '../js/markdown/archify-starters.js';
@@ -259,6 +259,31 @@ describe('renderArchifyDocument layout checks', () => {
         }));
         expect(result).toMatchObject({ ok: true, warnings: [] });
     }, 60000);
+
+    it.skipIf(!installed)('finds row moves that clear the overlaps, keeping each box in its stage', async () => {
+        const code = JSON.stringify(JSON.parse(pipeline()), null, 4);
+        const result = await fixArchifyLayout(code, 2);
+        expect(result).toMatchObject({ ok: true, found: true, before: 2, after: 0 });
+        expect(result.moves.length).toBeGreaterThan(0);
+        expect(result.moves.every(m => /^Move \w+ (up|down) /.test(m))).toBe(true);
+        // The proposal keeps the author's four-space indent
+        expect(result.code).toContain('\n    "schema_version": 1');
+        const before = JSON.parse(code), after = JSON.parse(result.code);
+        expect(after.nodes.map(n => [n.id, n.stage])).toEqual(before.nodes.map(n => [n.id, n.stage]));
+        expect(after.flows).toEqual(before.flows);
+        expect(await renderArchifyDocument(result.code)).toMatchObject({ ok: true, warnings: [] });
+    }, 120000);
+
+    it.skipIf(!installed)('proposes no change for a diagram whose problems are already clear', async () => {
+        const result = await fixArchifyLayout(pipeline({ source: { row: 0 }, outbox: { row: 1 }, failed: { stage: 3 } }), 0);
+        expect(result).toMatchObject({ ok: true, found: false });
+        expect(result.message).toContain('stage');
+    }, 120000);
+
+    it('rearranges Dataflow diagrams only', async () => {
+        expect(await fixArchifyLayout(square(), 1)).toMatchObject({ ok: false, code: 'unsupported' });
+        expect(await fixArchifyLayout('{', 1)).toMatchObject({ ok: false, code: 'invalid-document' });
+    });
 });
 
 describe('archifyMiddleware', () => {
@@ -298,6 +323,22 @@ describe('archifyMiddleware', () => {
         expect((await call(archifyMiddleware(render), { body: JSON.stringify({ content: ' ' }) })).status).toBe(400);
         expect((await call(archifyMiddleware(render), { body: '{' })).status).toBe(400);
         expect(render).not.toHaveBeenCalled();
+    });
+
+    it('sends the Fix layout search the code and the number of problems the bar shows', async () => {
+        const render = vi.fn();
+        const fixLayout = vi.fn(async () => ({ ok: true, found: false, message: 'No change' }));
+        const result = await call(archifyMiddleware(render, fixLayout), { url: ARCHIFY_FIX_LAYOUT_PATH, body: JSON.stringify({ content: TREE, problems: 3 }) });
+        expect(fixLayout).toHaveBeenCalledWith(TREE, 3);
+        expect(render).not.toHaveBeenCalled();
+        expect(result).toEqual({ status: 200, body: { ok: true, found: false, message: 'No change' } });
+    });
+
+    it('refuses a Fix layout request that another website could send without permission', async () => {
+        const fixLayout = vi.fn();
+        const result = await call(archifyMiddleware(vi.fn(), fixLayout), { url: ARCHIFY_FIX_LAYOUT_PATH, contentType: 'text/plain', body: JSON.stringify({ content: TREE }) });
+        expect(result.status).toBe(415);
+        expect(fixLayout).not.toHaveBeenCalled();
     });
 
     it('answers 503 when the computer has no copy of Archify', async () => {

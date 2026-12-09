@@ -6,7 +6,8 @@ import { rendererAdapter } from './RendererAdapter.js';
 import {
     ARCHIFY_RENDER_PATH, ARCHIFY_UNAVAILABLE_MESSAGE,
     isArchifyDocument, readArchifyDocument, renderArchify,
-    layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary
+    layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary,
+    ARCHIFY_FIX_LAYOUT_PATH, canFixLayout, fixArchifyLayout, layoutFixSummary
 } from './archify.js';
 
 const TREE = getStarterCode('archify');
@@ -145,5 +146,45 @@ describe('layout problem titles', () => {
         expect(layoutWarningsHint([archify])).toMatch(/^Archify's stricter layout check rejected this layout/);
         expect(layoutWarningsHint([editor])).toMatch(/^Archify's layout check accepts connectors that overlap beside a box they share/);
         expect(layoutWarningsHint([archify, editor])).toMatch(/rejected this layout.*The editor also found/);
+    });
+});
+
+describe('Fix layout', () => {
+    const DATAFLOW = JSON.stringify({ schema_version: 1, diagram_type: 'dataflow', nodes: [], flows: [] });
+
+    it('is offered for Dataflow diagrams only', () => {
+        expect(canFixLayout(DATAFLOW)).toBe(true);
+        expect(canFixLayout(TREE)).toBe(false);
+        expect(canFixLayout('{')).toBe(false);
+        expect(canFixLayout(undefined)).toBe(false);
+    });
+
+    it('posts the code and the number of problems, and returns the proposal', async () => {
+        const fetchImpl = vi.fn(async () => jsonResponse({ ok: true, found: true, code: '{}', moves: ['Move A up one row', 7], before: 3, after: 0 }));
+        const result = await fixArchifyLayout(DATAFLOW, 3, fetchImpl);
+        expect(result).toEqual({ status: 'found', code: '{}', moves: ['Move A up one row'], before: 3, after: 0 });
+        const [url, request] = fetchImpl.mock.calls[0];
+        expect(url).toBe(ARCHIFY_FIX_LAYOUT_PATH);
+        expect(JSON.parse(request.body)).toEqual({ content: DATAFLOW, problems: 3 });
+    });
+
+    it('passes on the server\'s message when the search finds no better layout or fails', async () => {
+        expect(await fixArchifyLayout(DATAFLOW, 1, async () => jsonResponse({ ok: true, found: false, message: 'Try a stage.' })))
+            .toEqual({ status: 'none', message: 'Try a stage.' });
+        expect(await fixArchifyLayout(DATAFLOW, 1, async () => jsonResponse({ ok: false, error: 'Broken.' }, 400)))
+            .toEqual({ status: 'error', message: 'Broken.' });
+    });
+
+    it('explains that the search needs the editor\'s server', async () => {
+        const offline = await fixArchifyLayout(DATAFLOW, 1, async () => { throw new Error('offline'); });
+        expect(offline).toEqual({ status: 'error', message: ARCHIFY_UNAVAILABLE_MESSAGE });
+        const page = await fixArchifyLayout(DATAFLOW, 1, async () => ({ headers: { get: () => 'text/html' } }));
+        expect(page).toEqual({ status: 'error', message: ARCHIFY_UNAVAILABLE_MESSAGE });
+    });
+
+    it('sums up a proposal in one line', () => {
+        expect(layoutFixSummary({ moves: ['a', 'b'], before: 3, after: 0 })).toBe('2 moves clear all 3 problems');
+        expect(layoutFixSummary({ moves: ['a'], before: 1, after: 0 })).toBe('1 move clears the problem');
+        expect(layoutFixSummary({ moves: ['a', 'b'], before: 3, after: 1 })).toBe('2 moves leave 1 of 3 problems');
     });
 });
