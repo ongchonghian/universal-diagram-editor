@@ -1,7 +1,8 @@
 // Starter Archify diagrams for the Markdown editor's Insert menu, one for each kind Archify draws.
-// Each starter holds only the fields its kind requires, and every one draws without changes.
-// feedback_links: false leaves Archify's name panel out of the drawn page, as in the PRD diagrams;
-// archify-blocks.test.js checks them against Archify when Archify is installed.
+// Each starter holds only the fields its kind requires, and every one draws without changes;
+// server/archify-render.test.js draws each one with Archify when Archify is installed.
+// feedback_links: false leaves Archify's name panel out of the page wherever the block is drawn.
+// The editor's own server turns the panel off for every diagram in any case.
 
 export const ARCHIFY_STARTERS = [
     {
