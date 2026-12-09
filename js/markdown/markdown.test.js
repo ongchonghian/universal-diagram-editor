@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diagramForFence, findFencedBlocks, findDiagramBlocks } from './fences.js';
+import { DIAGRAM_FENCE_NAMES, diagramForFence, findFencedBlocks, findDiagramBlocks } from './fences.js';
 import { toggleWrap, insertLink, toggleLinePrefix, setHeading, insertBlock, toggleTaskAt, tableBlock } from './format.js';
 
 // A selection written into the text: [ and ] mark its ends, | marks a cursor
@@ -22,6 +22,16 @@ describe('diagram fences', () => {
         expect(diagramForFence('vega-lite')).toMatchObject({ render: 'vegalite' });
         expect(diagramForFence('D2')).toMatchObject({ render: 'd2' });
         expect(diagramForFence('c4')).toMatchObject({ render: 'c4plantuml' });
+    });
+
+    it('draws ```archify blocks with the Archify renderer', () => {
+        expect(diagramForFence('archify')).toEqual({ render: 'archify', label: 'Archify', lang: 'archify' });
+        expect(diagramForFence('language-Archify')).toMatchObject({ render: 'archify' });
+        expect(DIAGRAM_FENCE_NAMES).toContain('archify');
+        expect(findDiagramBlocks('# Plan\n\n```archify\n{ "diagram_type": "lifecycle" }\n```\n')).toEqual([{
+            lang: 'archify', code: '{ "diagram_type": "lifecycle" }', fenceLine: 3, codeLine: 4,
+            diagram: { render: 'archify', label: 'Archify', lang: 'archify' }
+        }]);
     });
 
     it('treats other languages as ordinary code', () => {

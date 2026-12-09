@@ -1,8 +1,9 @@
 // Which fenced code blocks in a Markdown document are diagrams, and how each one is drawn.
 //
 // A block such as ```mermaid or ```plantuml is drawn by the same renderer as the diagram editor:
-// Mermaid in the browser, everything else by the Kroki server. Kroki also draws languages that
-// have no editor of their own here (D2, DBML, Structurizr and others), so those names are listed too.
+// Mermaid in the browser, Archify by the editor's own server, and everything else by the Kroki
+// server. Kroki also draws languages that have no editor of their own here (D2, DBML, Structurizr
+// and others), so those names are listed too.
 
 /**
  * Fence names, mapped to the type the renderer understands and the name shown to the reader.
@@ -38,6 +39,8 @@ const FENCE_LANGUAGES = {
     wireviz: { render: 'wireviz', label: 'WireViz' },
     bpmn: { render: 'bpmn', label: 'BPMN' },
     excalidraw: { render: 'excalidraw', label: 'Excalidraw' },
+    // Archify returns a whole viewer page instead of an SVG, which DiagramBlock shows in a frame
+    archify: { render: 'archify', label: 'Archify' },
     d2: { render: 'd2', label: 'D2' },
     dbml: { render: 'dbml', label: 'DBML' },
     structurizr: { render: 'structurizr', label: 'Structurizr' },

@@ -201,6 +201,7 @@ Preview-->>User : Rendered preview
   - Archify returns a standalone HTML page, not an SVG. `RendererAdapter.render` returns the page as `html`, and `PreviewPanel` shows the page in a sandboxed frame (`allow-scripts allow-downloads`), so the page's script has no access to the editor's stored data.
   - The header's SVG and PNG buttons need an SVG, so they stay disabled for Archify. The export menu inside the preview downloads the diagram.
   - `RendererAdapter.detectType` opens a `.json` file as Archify when `diagram_type` is one of Archify's kinds.
+  - A Markdown document can hold the same code in a ` ```archify ` block. The Markdown preview shows the page in a frame with the same sandbox (see Markdown Documents).
 - Limits:
   - A static build served without the editor's server has no renderer. The preview then explains how to start the editor with `npm run dev`.
   - The address accepts `application/json` only, so another website cannot start a render from the user's browser.
@@ -211,6 +212,7 @@ Preview-->>User : Rendered preview
 - [vite-plugin-archify.js](file://server/vite-plugin-archify.js)
 - [RendererAdapter.js](file://js/services/RendererAdapter.js)
 - [PreviewPanel.jsx](file://js/components/editors/PreviewPanel.jsx)
+- [DiagramBlock.jsx](file://js/components/markdown/DiagramBlock.jsx)
 
 ### BPMN (BPMN 2.0)
 - Purpose: Business Process Model and Notation for workflow modeling.

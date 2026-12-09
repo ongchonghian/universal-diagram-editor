@@ -374,6 +374,20 @@
     width: auto;
     max-height: 600px;
 }
+/* Archify returns a whole viewer page, shown in a frame. The frame starts below the tool bar, so
+   the bar never covers the page's own controls. The height fits a typical diagram with its notes;
+   Open larger fills the window. */
+.md-diagram-canvas.is-page {
+    display: block;
+    padding: 36px 0 0;
+}
+.md-diagram-frame {
+    display: block;
+    width: 100%;
+    height: 560px;
+    border: 0;
+    background: #fff;
+}
 .md-diagram-source {
     border-top: 1px solid var(--md-line);
     background: var(--md-surface);
@@ -448,6 +462,14 @@
     height: 100% !important;
     max-width: 100% !important;
     max-height: 100%;
+}
+.md-lightbox-canvas.is-page {
+    display: block;
+    padding: 56px 0 0;
+}
+.md-lightbox-canvas.is-page .md-diagram-frame {
+    height: 100%;
+    border-top: 1px solid var(--md-line);
 }
 .md-lightbox-close {
     position: absolute;

@@ -17,15 +17,32 @@ const ToolButton = ({ icon, label, onClick, pressed }) => (
     </button>
 );
 
-const downloadSvg = (svg, name) => {
-    const blob = new Blob([svg], { type: 'image/svg+xml' });
+// An Archify page runs its own viewer script. The sandbox gives the page a separate origin, so the
+// script cannot read the editor's saved drafts or API keys. Never add allow-same-origin here.
+const PAGE_SANDBOX = 'allow-scripts allow-downloads';
+
+const downloadFile = (text, type, fileName) => {
+    const blob = new Blob([text], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${name}.svg`;
+    a.download = fileName;
     a.click();
     URL.revokeObjectURL(url);
 };
+
+/**
+ * The drawing itself. An SVG goes straight into the page; a whole page, which Archify returns,
+ * goes into a sandboxed frame.
+ */
+const Drawing = ({ svg, html, label, className }) => (html
+    ? (
+        <div className={`${className} is-page`}>
+            <iframe title={`${label} diagram`} srcDoc={html} sandbox={PAGE_SANDBOX} className="md-diagram-frame" />
+        </div>
+    )
+    : <div className={className} dangerouslySetInnerHTML={{ __html: svg }} />
+);
 
 /**
  * One diagram inside a Markdown document: the drawing, with tools to see its code, open it
@@ -69,12 +86,13 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
     }, [expanded]);
 
     const svg = drawing?.svg;
+    const html = drawing?.html;
     const error = drawing?.error;
     // The error's line in the whole document: the code starts on the line after the fence
     const errorLine = drawing?.errorLine ? line + drawing.errorLine : null;
     const goTo = (target) => onGoToLine?.(target);
 
-    if (!svg && !error) {
+    if (!svg && !html && !error) {
         return (
             <figure className="md-diagram not-prose" data-line={line} aria-busy="true">
                 <div className="md-diagram-loading">
@@ -112,12 +130,14 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
                 <span className="md-diagram-tools">
                     <ToolButton icon="fas fa-code" label={showCode ? `Hide the ${label} code` : `Show the ${label} code`} pressed={showCode} onClick={() => setShowCode(v => !v)} />
                     <ToolButton icon="fas fa-expand" label="Open the diagram larger" onClick={() => setExpanded(true)} />
-                    <ToolButton icon="fas fa-download" label="Download the diagram as SVG" onClick={() => downloadSvg(svg, `${lang}-diagram-line-${line}`)} />
+                    {html
+                        ? <ToolButton icon="fas fa-download" label="Download the diagram as an HTML page" onClick={() => downloadFile(html, 'text/html', `${lang}-diagram-line-${line}.html`)} />
+                        : <ToolButton icon="fas fa-download" label="Download the diagram as SVG" onClick={() => downloadFile(svg, 'image/svg+xml', `${lang}-diagram-line-${line}.svg`)} />}
                     {onGoToLine && <ToolButton icon="fas fa-pen" label="Edit the diagram's code" onClick={() => goTo(line + 1)} />}
                 </span>
             </div>
-            {/* The renderer's own SVG: Mermaid in this page, or the Kroki server's drawing */}
-            <div className={`md-diagram-canvas${render === 'mermaid' ? ' is-mermaid' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />
+            {/* The renderer's own drawing: Mermaid's SVG from this page, the Kroki server's SVG, or Archify's page */}
+            <Drawing svg={svg} html={html} label={label} className={`md-diagram-canvas${render === 'mermaid' ? ' is-mermaid' : ''}`} />
             {showCode && <pre className="md-diagram-source"><code>{code}</code></pre>}
 
             <dialog
@@ -132,7 +152,7 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
                         <button type="button" className="md-lightbox-close" onClick={() => setExpanded(false)} aria-label="Close the larger diagram">
                             <i className="fas fa-xmark" aria-hidden="true"></i>
                         </button>
-                        <div className="md-lightbox-canvas" dangerouslySetInnerHTML={{ __html: svg }} />
+                        <Drawing svg={svg} html={html} label={label} className="md-lightbox-canvas" />
                     </div>
                 )}
             </dialog>

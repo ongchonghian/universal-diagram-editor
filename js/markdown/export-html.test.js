@@ -46,6 +46,39 @@ describe('cleanCopy', () => {
     });
 });
 
+describe('Archify diagrams in the exported file', () => {
+    const PAGE = '<!doctype html><html><body><svg></svg><script>window.viewer = 1;</script></body></html>';
+    const withFrame = () => {
+        const article = mount('<article class="md-doc"><h1>Plan</h1><figure class="md-diagram" data-line="3">'
+            + '<div class="md-diagram-bar"><span class="md-diagram-lang">Archify</span><span class="md-diagram-tools"><button>Download</button></span></div>'
+            + '<div class="md-diagram-canvas is-page"><iframe class="md-diagram-frame" title="Archify diagram" sandbox="allow-scripts allow-downloads"></iframe></div>'
+            + '<dialog class="md-lightbox"></dialog></figure></article>');
+        // React sets srcDoc as an attribute, as here
+        article.querySelector('iframe').setAttribute('srcdoc', PAGE);
+        return article;
+    };
+
+    it('keeps the viewer page in its sandboxed frame', () => {
+        const copy = cleanCopy(withFrame());
+        const frame = copy.querySelector('iframe');
+        expect(frame.getAttribute('srcdoc')).toBe(PAGE);
+        expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-downloads');
+        expect(copy.querySelector('button, dialog')).toBeNull();
+    });
+
+    it('writes the frame into the file, with its page and sandbox', () => {
+        const { html } = buildHtml(withFrame(), { styleSheets: [sheet('.md-diagram-frame { height: 560px; }')] });
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const frame = doc.querySelector('iframe.md-diagram-frame');
+        expect(frame.getAttribute('srcdoc')).toBe(PAGE);
+        expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-downloads');
+        expect(html).not.toContain('allow-same-origin');
+        expect(html).toContain('.md-diagram-frame { height: 560px; }');
+        // The viewer's script stays inside the frame's page; the file's own page has none
+        expect(doc.querySelector('script')).toBeNull();
+    });
+});
+
 describe('titles and file names', () => {
     it('takes the title from the first heading', () => {
         expect(titleOf(mount())).toBe('Release plan');
