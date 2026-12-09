@@ -75,15 +75,8 @@ export const diagramForFence = (name) => {
 
 const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)/;
 
-/**
- * Every fenced code block in a Markdown document, in order, with the line numbers the editor shows.
- * Follows CommonMark: an opening fence of three or more backticks or tildes, indented by at most
- * three spaces, closed by a fence of the same character that is at least as long. A block left
- * open runs to the end of the document.
- * @returns {Array<{ lang: string, code: string, fenceLine: number, codeLine: number }>}
- *   fenceLine is the opening fence's line; codeLine is the first line of the code (both from 1)
- */
-export const findFencedBlocks = (markdown) => {
+// Every fenced block, with the opening fence's indent and the number of code lines, for replaceFencedCode
+const scanFences = (markdown) => {
     const lines = String(markdown || '').split('\n');
     const blocks = [];
     let open = null;
@@ -110,12 +103,40 @@ export const findFencedBlocks = (markdown) => {
     return blocks;
 };
 
+/**
+ * Every fenced code block in a Markdown document, in order, with the line numbers the editor shows.
+ * Follows CommonMark: an opening fence of three or more backticks or tildes, indented by at most
+ * three spaces, closed by a fence of the same character that is at least as long. A block left
+ * open runs to the end of the document.
+ * @returns {Array<{ lang: string, code: string, fenceLine: number, codeLine: number }>}
+ *   fenceLine is the opening fence's line; codeLine is the first line of the code (both from 1)
+ */
+export const findFencedBlocks = (markdown) =>
+    scanFences(markdown).map(({ indent, lineCount, ...block }) => block);
+
 const finish = (open) => ({
     lang: open.lang,
     code: open.body.join('\n'),
     fenceLine: open.fenceLine,
-    codeLine: open.fenceLine + 1
+    codeLine: open.fenceLine + 1,
+    indent: open.indent,
+    lineCount: open.body.length
 });
+
+/**
+ * The document with the code of the fenced block that opens on `fenceLine` replaced by `newCode`.
+ * The block must still hold `oldCode`, so a change the writer made since the preview drew the block
+ * is never overwritten; otherwise the result is null. The new lines keep the opening fence's indent.
+ */
+export const replaceFencedCode = (markdown, fenceLine, oldCode, newCode) => {
+    const block = scanFences(markdown).find(b => b.fenceLine === Number(fenceLine));
+    if (!block || block.code !== oldCode) return null;
+    const lines = String(markdown).split('\n');
+    const pad = ' '.repeat(block.indent);
+    const body = String(newCode).split('\n').map(l => (l ? pad + l : l));
+    lines.splice(block.codeLine - 1, block.lineCount, ...body);
+    return lines.join('\n');
+};
 
 /** The fenced blocks that are diagrams, each with how it is drawn. */
 export const findDiagramBlocks = (markdown) =>

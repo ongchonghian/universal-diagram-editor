@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DIAGRAM_FENCE_NAMES, diagramForFence, findFencedBlocks, findDiagramBlocks } from './fences.js';
+import { DIAGRAM_FENCE_NAMES, diagramForFence, findFencedBlocks, findDiagramBlocks, replaceFencedCode } from './fences.js';
 import { toggleWrap, insertLink, toggleLinePrefix, setHeading, insertBlock, toggleTaskAt, tableBlock } from './format.js';
 
 // A selection written into the text: [ and ] mark its ends, | marks a cursor
@@ -153,5 +153,28 @@ describe('opening a Markdown file', () => {
         const content = '# Plan\n\n```mermaid\nflowchart TD\n  A --> B\n```\n';
         expect(rendererAdapter.detectType('plan.md', content, 'bpmn')).toBe('markdown');
         expect(rendererAdapter.detectType('flow.mmd', 'flowchart TD\n  A --> B', 'bpmn')).toBe('mermaid');
+    });
+});
+
+describe('replaceFencedCode', () => {
+    const doc = ['# Title', '', '```dataflow', '{', '  "row": 1', '}', '```', '', 'After'].join('\n');
+
+    it('replaces the code of the block that opens on the given line, and keeps the rest', () => {
+        const next = replaceFencedCode(doc, 3, '{\n  "row": 1\n}', '{\n  "row": 0,\n  "stage": 2\n}');
+        expect(next).toBe(['# Title', '', '```dataflow', '{', '  "row": 0,', '  "stage": 2', '}', '```', '', 'After'].join('\n'));
+    });
+
+    it('accepts the line as the string the preview reads from data-line', () => {
+        expect(replaceFencedCode(doc, '3', '{\n  "row": 1\n}', '{}')).toContain('```dataflow\n{}\n```');
+    });
+
+    it('leaves a block alone when its code has changed, or when no block opens on the line', () => {
+        expect(replaceFencedCode(doc, 3, '{ "row": 2 }', '{}')).toBeNull();
+        expect(replaceFencedCode(doc, 4, '{\n  "row": 1\n}', '{}')).toBeNull();
+    });
+
+    it('keeps the opening fence\'s indent on each new line', () => {
+        const listed = ['- Item', '', '  ```dataflow', '  {', '  }', '  ```'].join('\n');
+        expect(replaceFencedCode(listed, 3, '{\n}', '{\n  "a": 1\n}')).toBe(['- Item', '', '  ```dataflow', '  {', '    "a": 1', '  }', '  ```'].join('\n'));
     });
 });
