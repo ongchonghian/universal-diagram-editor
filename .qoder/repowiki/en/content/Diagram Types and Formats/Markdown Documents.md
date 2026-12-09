@@ -47,7 +47,7 @@ Markdown is a notation in the **Documents** group. A Markdown document is text, 
 We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and shadcn styles, and over complete editors such as Vditor. Neither option would use the app's own renderer or Kroki address.
 
 ## How a diagram block is drawn
-1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki. `archify` maps to the `archify` type.
+1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki. `archify`, and the Archify diagram kinds such as `lifecycle`, map to the `archify` type.
 2. `DiagramBlock` asks `diagram-cache.js` for the drawing. The cache calls `rendererAdapter.render()`, so Mermaid draws in the browser, Archify goes to the editor's own server, and other languages go to the configured Kroki server. Finished drawings are kept in a cache of up to 80 entries. Remounting a block, or typing elsewhere in the document, then never sends an unchanged diagram to the server again. Network failures are not cached, and neither is a missing Archify renderer.
 3. While the writer types inside a block, the old drawing stays on screen, dimmed. The block redraws 350 ms after the last change.
 4. When drawing fails, the block shows the error, the source and **Go to line N**. N is the error's line in the whole document: the fence line plus the error's line inside the diagram.
@@ -55,7 +55,7 @@ We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and s
 `RendererAdapter` gives each Mermaid render a unique id, using a counter, so several diagrams can draw in the same millisecond.
 
 ## Archify blocks
-A ` ```archify ` block holds one Archify JSON document, the same code as the Archify notation (see Specialized Diagram Formats). Archify returns a whole viewer page instead of an SVG, so the block differs from the others in four ways:
+A ` ```archify ` block holds one Archify JSON document, the same code as the Archify notation (see Specialized Diagram Formats). A block can also be named after its diagram kind: ` ```architecture `, ` ```workflow `, ` ```sequence `, ` ```dataflow `, ` ```lifecycle `, ` ```timeline ` or ` ```waterfall `. The renderer reads the kind from the code's `diagram_type`, so the name only sets the block's label. ERD, class and tree diagrams use ` ```archify `, because ` ```erd ` is Kroki's ERD and "class" and "tree" are common code languages. Archify returns a whole viewer page instead of an SVG, so the block differs from the others in four ways:
 - The cache keeps the page as `html`, and a drawing with `html` counts as a success.
 - `DiagramBlock` shows the page in a frame with `sandbox="allow-scripts allow-downloads"`, the same sandbox as `PreviewPanel`. The sandbox never includes `allow-same-origin`, so the viewer's script cannot read the editor's stored data. The frame is 560 px tall in the document and fills the window in **Open larger**.
 - The download button saves the page as an `.html` file instead of an `.svg` file.

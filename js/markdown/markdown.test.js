@@ -34,6 +34,18 @@ describe('diagram fences', () => {
         }]);
     });
 
+    it('draws a block named after an Archify diagram kind with the Archify renderer', () => {
+        expect(diagramForFence('lifecycle')).toEqual({ render: 'archify', label: 'Lifecycle', lang: 'lifecycle' });
+        for (const kind of ['architecture', 'workflow', 'sequence', 'dataflow', 'timeline', 'waterfall']) {
+            expect(diagramForFence(kind)).toMatchObject({ render: 'archify' });
+            expect(DIAGRAM_FENCE_NAMES).toContain(kind);
+        }
+        // ```erd stays Kroki's ERD; "class" and "tree" stay ordinary code
+        expect(diagramForFence('erd')).toMatchObject({ render: 'erd' });
+        expect(diagramForFence('class')).toBeNull();
+        expect(diagramForFence('tree')).toBeNull();
+    });
+
     it('treats other languages as ordinary code', () => {
         expect(diagramForFence('js')).toBeNull();
         expect(diagramForFence('')).toBeNull();

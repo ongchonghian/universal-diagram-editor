@@ -41,6 +41,16 @@ const FENCE_LANGUAGES = {
     excalidraw: { render: 'excalidraw', label: 'Excalidraw' },
     // Archify returns a whole viewer page instead of an SVG, which DiagramBlock shows in a frame
     archify: { render: 'archify', label: 'Archify' },
+    // The same renderer, for a block named after its diagram kind, such as ```lifecycle.
+    // The renderer reads the kind from the code's diagram_type, so the name only labels the block.
+    // ERD, class and tree are left out: ```erd is Kroki's ERD, and "class" and "tree" are too common.
+    architecture: { render: 'archify', label: 'Architecture' },
+    workflow: { render: 'archify', label: 'Workflow' },
+    sequence: { render: 'archify', label: 'Sequence' },
+    dataflow: { render: 'archify', label: 'Data Flow' },
+    lifecycle: { render: 'archify', label: 'Lifecycle' },
+    timeline: { render: 'archify', label: 'Timeline' },
+    waterfall: { render: 'archify', label: 'Waterfall' },
     d2: { render: 'd2', label: 'D2' },
     dbml: { render: 'dbml', label: 'DBML' },
     structurizr: { render: 'structurizr', label: 'Structurizr' },
