@@ -6,7 +6,10 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { getStarterCode } from '../js/notations.js';
 import { ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
-import { findArchifyHome, renderArchifyDocument, withoutNamePanel, withoutRendererCredit, ARCHIFY_MISSING_MESSAGE } from './archify-render.js';
+import {
+    findArchifyHome, renderArchifyDocument, withoutNamePanel, withoutRendererCredit, ARCHIFY_MISSING_MESSAGE,
+    setsQualityProfile, withQualityProfile, layoutWarnings
+} from './archify-render.js';
 import { archifyMiddleware } from './vite-plugin-archify.js';
 import { ARCHIFY_STARTERS } from '../js/markdown/archify-starters.js';
 
@@ -49,6 +52,49 @@ describe('withoutNamePanel', () => {
     it('leaves code without a meta object as written, so Archify reports what is missing', () => {
         const code = '{ "schema_version": 1, "diagram_type": "tree", "nodes": [] }';
         expect(withoutNamePanel(code)).toBe(code);
+    });
+});
+
+describe('setsQualityProfile', () => {
+    it('is true only when the code chooses a profile in meta.quality_profile', () => {
+        expect(setsQualityProfile('{ "meta": { "quality_profile": "standard" } }')).toBe(true);
+        expect(setsQualityProfile('{ "meta": { "quality_profile": "bogus" } }')).toBe(true);
+        expect(setsQualityProfile('{ "meta": { "title": "Plan" } }')).toBe(false);
+        expect(setsQualityProfile('{ "nodes": [] }')).toBe(false);
+        expect(setsQualityProfile('{ "nodes": ')).toBe(false);
+    });
+});
+
+describe('withQualityProfile', () => {
+    it('sets the profile, and keeps every other field', () => {
+        const code = { diagram_type: 'tree', meta: { title: 'Plan', feedback_links: false }, nodes: [] };
+        expect(JSON.parse(withQualityProfile(JSON.stringify(code), 'showcase')))
+            .toEqual({ ...code, meta: { ...code.meta, quality_profile: 'showcase' } });
+    });
+
+    it('leaves code without a meta object as written, so Archify reports what is missing', () => {
+        const code = '{ "diagram_type": "tree", "nodes": [] }';
+        expect(withQualityProfile(code, 'showcase')).toBe(code);
+    });
+});
+
+describe('layoutWarnings', () => {
+    const output = [
+        'Architecture layout validation failed:',
+        '- [composition/proper-crossing] showcase architecture "a" -> "d" crosses "b" -> "c" — remove the route.',
+        '[composition/proper-crossing] [composition/proper-crossing] showcase architecture "a" -> "d" crosses "b" -> "c" — remove the route. Fix: remove the route.',
+        '[composition/label-route-clearance] label "save" in /tmp/run-1/diagram.json is 0px from a connector Fix: move the label.'
+    ].join('\n');
+
+    it('keeps one entry for each problem, without the repeated code or advice', () => {
+        expect(layoutWarnings(output, '/tmp/run-1/')).toEqual([
+            { code: 'composition/proper-crossing', message: 'showcase architecture "a" -> "d" crosses "b" -> "c" — remove the route.' },
+            { code: 'composition/label-route-clearance', message: 'label "save" in diagram.json is 0px from a connector Fix: move the label.' }
+        ]);
+    });
+
+    it('keeps the whole message when Archify prints no coded line', () => {
+        expect(layoutWarnings('Archify stopped.\n')).toEqual([{ code: 'layout', message: 'Archify stopped.' }]);
     });
 });
 
@@ -129,6 +175,50 @@ describe('renderArchifyDocument', () => {
         expect(result.error).toContain('[schema/required]');
         expect(result.error).not.toContain(os.tmpdir());
     });
+});
+
+describe('renderArchifyDocument layout checks', () => {
+    // Four boxes in a square, with one connector from each top box to the opposite bottom box
+    const square = (connection = {}, meta = {}) => JSON.stringify({
+        schema_version: 1,
+        diagram_type: 'architecture',
+        meta: { title: 'Square', output: 'square.html', ...meta },
+        layout: { mode: 'grid' },
+        components: [
+            { id: 'a', type: 'backend', label: 'Alpha', row: 0, col: 0 },
+            { id: 'b', type: 'backend', label: 'Bravo', row: 0, col: 2 },
+            { id: 'c', type: 'backend', label: 'Charlie', row: 2, col: 0 },
+            { id: 'd', type: 'backend', label: 'Delta', row: 2, col: 2 }
+        ],
+        connections: [
+            { id: 'ad', from: 'a', to: 'd', label: 'sync orders', ...connection },
+            { id: 'bc', from: 'b', to: 'c', label: 'push stock', ...connection }
+        ]
+    });
+    const labelText = (html, text) => html.includes(`>${text}<`);
+
+    it.skipIf(!installed)('moves a label off another connector, and reports no problems', async () => {
+        const result = await renderArchifyDocument(square());
+        expect(result).toMatchObject({ ok: true, warnings: [] });
+        expect(labelText(result.html, 'sync orders')).toBe(true);
+        expect(labelText(result.html, 'push stock')).toBe(true);
+    }, 60000);
+
+    it.skipIf(!installed)('still draws connectors that must cross, and reports the crossing', async () => {
+        const result = await renderArchifyDocument(square({ route: 'straight' }));
+        expect(result.ok).toBe(true);
+        expect(result.html).toContain('<svg');
+        expect(result.warnings.map(w => w.code)).toContain('composition/proper-crossing');
+        expect(result.warnings.every(w => !w.message.includes(os.tmpdir()))).toBe(true);
+    }, 60000);
+
+    it.skipIf(!installed)('uses the profile the code chooses, without a second drawing', async () => {
+        const standard = await renderArchifyDocument(square({ route: 'straight' }, { quality_profile: 'standard' }));
+        expect(standard).toMatchObject({ ok: true, warnings: [] });
+        const showcase = await renderArchifyDocument(square({ route: 'straight' }, { quality_profile: 'showcase' }));
+        expect(showcase.ok).toBe(false);
+        expect(showcase.error).toContain('composition/proper-crossing');
+    }, 60000);
 });
 
 describe('archifyMiddleware', () => {

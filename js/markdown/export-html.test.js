@@ -66,6 +66,16 @@ describe('Archify diagrams in the exported file', () => {
         expect(copy.querySelector('button, dialog')).toBeNull();
     });
 
+    it('leaves the editor\'s note about layout problems out of the file', () => {
+        const article = withFrame();
+        article.querySelector('.md-diagram-canvas').insertAdjacentHTML('afterend',
+            '<details class="md-diagram-warnings"><summary>1 layout problem to fix</summary><ul><li>Two connectors cross</li></ul></details>');
+        const copy = cleanCopy(article);
+        expect(copy.querySelector('.md-diagram-warnings')).toBeNull();
+        expect(copy.textContent).not.toContain('layout problem');
+        expect(copy.querySelector('iframe')).not.toBeNull();
+    });
+
     it('writes the frame into the file, with its page and sandbox', () => {
         const { html } = buildHtml(withFrame(), { styleSheets: [sheet('.md-diagram-frame { height: 560px; }')] });
         const doc = new DOMParser().parseFromString(html, 'text/html');

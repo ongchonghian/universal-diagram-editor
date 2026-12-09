@@ -61,7 +61,8 @@ class RendererAdapter {
      * @param {string} type - The diagram type (bpmn, mermaid, etc.)
      * @param {Object} options - execution options (editorRef, internal flags)
      * @returns {Promise<{svg: string, html?: string, url: string, error: object, errorLine: number}>}
-     *   `html` replaces `svg` for Archify, whose renderer returns a whole page
+     *   `html` replaces `svg` for Archify, whose renderer returns a whole page;
+     *   `warnings` lists the layout problems Archify found in a diagram it still drew
      */
     async render(content, type, options = {}) {
         if (!content || !content.trim()) {
@@ -102,7 +103,8 @@ class RendererAdapter {
                 html: result.html,
                 url: '',
                 error: result.error,
-                errorLine: lineInCode(result.errorLine, content)
+                errorLine: lineInCode(result.errorLine, content),
+                warnings: result.warnings || []
             };
         }
 

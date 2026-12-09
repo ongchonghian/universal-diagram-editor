@@ -58,9 +58,36 @@ export const readArchifyDocument = (code) => {
     return { type: json.diagram_type };
 };
 
+// Short titles for the layout problems Archify's stricter check reports most often, keyed by code
+const LAYOUT_PROBLEM_TITLES = {
+    'composition/proper-crossing': 'Two connectors cross',
+    'composition/label-route-clearance': 'A label touches another connector',
+    'composition/label-gap': 'A label has too little room',
+    'composition/ambiguous-corridor': 'Two connectors run along the same line',
+    'composition/arrowhead-collision': 'Two arrowheads overlap',
+    'composition/excessive-route-detour': 'A connector takes a long detour',
+    'layout/route-out-of-bounds': 'A connector runs off the page',
+    'layout/boundary-encloses-non-member': 'A boundary box encloses a component outside the boundary'
+};
+
+/** A short title for one of Archify's layout problems, from its code. */
+export const layoutProblemTitle = (code) => LAYOUT_PROBLEM_TITLES[code]
+    || (/label/.test(code || '') ? 'A label is crowded' : /cross|corridor|route|arrow/.test(code || '') ? 'Connectors overlap' : 'Layout problem');
+
+/** One line that sums up a diagram's layout warnings, such as "2 layout problems to fix". */
+export const layoutWarningsSummary = (warnings) =>
+    `${warnings.length} layout problem${warnings.length === 1 ? '' : 's'} to fix`;
+
+/** The well-formed { code, message } pairs in a server reply's warnings. */
+const readWarnings = (warnings) => (Array.isArray(warnings) ? warnings : [])
+    .filter(w => w && typeof w.message === 'string' && w.message.trim())
+    .map(w => ({ code: typeof w.code === 'string' ? w.code : 'layout', message: w.message }));
+
 /**
  * Ask the editor's server to draw Archify code.
- * @returns {Promise<{html: string|null, error: {message: string}|null, errorLine?: number|null}>}
+ * `warnings` lists the layout problems that Archify's stricter check found in a diagram it still drew,
+ * such as crossing connectors or a label on another connector, as { code, message } pairs.
+ * @returns {Promise<{html: string|null, error: {message: string}|null, errorLine?: number|null, warnings?: {code: string, message: string}[]}>}
  */
 export async function renderArchify(code, fetchImpl = globalThis.fetch) {
     const doc = readArchifyDocument(code);
@@ -86,6 +113,6 @@ export async function renderArchify(code, fetchImpl = globalThis.fetch) {
     } catch (e) {
         return unavailable;
     }
-    if (body.ok && typeof body.html === 'string') return { html: body.html, error: null };
+    if (body.ok && typeof body.html === 'string') return { html: body.html, error: null, warnings: readWarnings(body.warnings) };
     return { html: null, error: { message: body.error || 'Archify could not draw the diagram.' }, errorLine: body.line ?? null };
 }

@@ -2,10 +2,35 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '../common.jsx';
 import { getPlantUmlSnippets } from '../../utils/plantUmlUtils.js';
 import { MERMAID_SNIPPETS } from '../../config.js';
+import { layoutProblemTitle, layoutWarningsSummary } from '../../services/archify.js';
+
+/**
+ * The layout problems Archify's stricter check found in a diagram that still drew, above the diagram.
+ * The list starts closed, so the diagram keeps most of the panel.
+ */
+export const LayoutWarnings = ({ warnings }) => (
+    <details className="group shrink-0 border-b border-amber-200 bg-amber-50 text-amber-900">
+        <summary className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+            <i className="fas fa-exclamation-triangle text-amber-600" aria-hidden="true"></i>
+            <span className="font-semibold whitespace-nowrap">{layoutWarningsSummary(warnings)}</span>
+            <span className="text-amber-700 truncate min-w-0">Archify's stricter layout check rejected this layout, so the diagram is drawn with the standard check.</span>
+            <i className="fas fa-chevron-down ml-auto text-[10px] text-amber-600 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+        </summary>
+        <ul className="px-3 pb-3 space-y-2 max-h-48 overflow-auto ui-scroll">
+            {warnings.map((w, i) => (
+                <li key={i} className="text-xs leading-relaxed">
+                    <p className="font-semibold">{layoutProblemTitle(w.code)} <span className="font-normal text-amber-700 font-mono text-[11px]">{w.code}</span></p>
+                    <p className="mt-0.5 font-mono text-[11px] text-amber-800 whitespace-pre-wrap break-words">{w.message}</p>
+                </li>
+            ))}
+        </ul>
+    </details>
+);
 
 export const PreviewPanel = ({ 
     svgContent, 
     htmlContent, // A whole page from a renderer that returns HTML in place of SVG (Archify)
+    warnings = [], // Layout problems in a diagram that still drew (Archify), as { code, message } pairs
     previewImage, 
     loading, 
     error, 
@@ -141,12 +166,15 @@ export const PreviewPanel = ({
             // The page runs its own viewer script. The sandbox gives the page a separate origin,
             // so the script cannot read the editor's saved drafts or API keys.
             return (
-                <iframe
-                    title="Diagram preview"
-                    srcDoc={htmlContent}
-                    sandbox="allow-scripts allow-downloads"
-                    className="flex-1 w-full min-h-0 border-0 bg-white"
-                />
+                <>
+                    {warnings.length > 0 && <LayoutWarnings warnings={warnings} />}
+                    <iframe
+                        title="Diagram preview"
+                        srcDoc={htmlContent}
+                        sandbox="allow-scripts allow-downloads"
+                        className="flex-1 w-full min-h-0 border-0 bg-white"
+                    />
+                </>
             );
         }
         

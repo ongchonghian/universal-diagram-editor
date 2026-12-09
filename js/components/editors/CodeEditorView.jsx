@@ -81,6 +81,7 @@ export const CodeEditorView = ({
     previewImage,
     svgContent,
     htmlContent,
+    previewWarnings,
     bpmnMissingDI,
     onInlineAutoLayout,
     autoLayoutProcessing,
@@ -388,6 +389,7 @@ export const CodeEditorView = ({
             <PreviewPanel 
                 svgContent={svgContent}
                 htmlContent={htmlContent}
+                warnings={previewWarnings}
                 previewImage={previewImage}
                 loading={loading}
                 error={previewError}

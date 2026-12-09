@@ -11,6 +11,8 @@ export const useRemoteRenderer = (textInput, diagramType, editorRef, isC4PlantUM
     const [svgContent, setSvgContent] = useState(null);
     // A whole page from a renderer that returns HTML in place of SVG (Archify)
     const [htmlContent, setHtmlContent] = useState(null);
+    // Layout problems in a diagram that still drew (Archify), as { code, message } pairs
+    const [previewWarnings, setPreviewWarnings] = useState([]);
 
     useEffect(() => {
         if (!textInput.trim()) {
@@ -18,6 +20,7 @@ export const useRemoteRenderer = (textInput, diagramType, editorRef, isC4PlantUM
             setPreviewImage(null);
             setSvgContent(null);
             setHtmlContent(null);
+            setPreviewWarnings([]);
             setPreviewError(null);
             setStats({ length: 0, method: '' });
             return;
@@ -36,6 +39,7 @@ export const useRemoteRenderer = (textInput, diagramType, editorRef, isC4PlantUM
                  bpmnMissingDI // Pass this info if needed, though Adapter has checks
              });
 
+             setPreviewWarnings(result.warnings || []);
              if (result.skipped) {
                  setHtmlContent(null);
                  setSvgContent(null);
@@ -111,6 +115,7 @@ export const useRemoteRenderer = (textInput, diagramType, editorRef, isC4PlantUM
         previewImage,
         svgContent,
         htmlContent,
+        previewWarnings,
         handleDownloadSvg,
         handleDownloadPng
     };

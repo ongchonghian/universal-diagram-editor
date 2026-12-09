@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cachedDiagram, renderDiagram } from '../../markdown/diagram-cache.js';
+import { layoutProblemTitle, layoutWarningsSummary } from '../../services/archify.js';
 
 // Waits this long after the last keystroke inside a diagram before drawing it again
 const REDRAW_DELAY_MS = 350;
@@ -130,6 +131,7 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
     const svg = drawing?.svg;
     const html = drawing?.html;
     const error = drawing?.error;
+    const warnings = drawing?.warnings || [];
     // The error's line in the whole document: the code starts on the line after the fence
     const errorLine = drawing?.errorLine ? line + drawing.errorLine : null;
     const goTo = (target) => onGoToLine?.(target);
@@ -180,6 +182,24 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
             </div>
             {/* The renderer's own drawing: Mermaid's SVG from this page, the Kroki server's SVG, or Archify's page */}
             <Drawing svg={svg} html={html} label={label} className={`md-diagram-canvas${render === 'mermaid' ? ' is-mermaid' : ''}`} />
+            {warnings.length > 0 && (
+                // Layout problems Archify's stricter check found, under the diagram, where the floating tool bar leaves the note clear; the list starts closed
+                <details className="md-diagram-warnings">
+                    <summary>
+                        <i className="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span className="md-diagram-warnings-title">{layoutWarningsSummary(warnings)}</span>
+                        <span className="md-diagram-warnings-hint">Archify's stricter layout check rejected this layout, so the diagram is drawn with the standard check.</span>
+                    </summary>
+                    <ul>
+                        {warnings.map((w, i) => (
+                            <li key={i}>
+                                <p className="md-diagram-warnings-item">{layoutProblemTitle(w.code)} <code>{w.code}</code></p>
+                                <p className="md-diagram-warnings-message">{w.message}</p>
+                            </li>
+                        ))}
+                    </ul>
+                </details>
+            )}
             {showCode && <pre className="md-diagram-source"><code>{code}</code></pre>}
 
             <dialog

@@ -63,9 +63,66 @@ export const withoutNamePanel = (content) => {
 export const withoutRendererCredit = (html) =>
     html.replace(GUIDE_CREDIT, '').replace(DESCRIPTION_CREDIT, '$1$2');
 
+// Archify's two quality profiles, set in meta.quality_profile. "showcase" rejects crossing connectors,
+// connectors that share a corridor, and labels that touch another connector, and in an architecture
+// diagram it moves a blocked label to a clear place along its own connector. "standard" only warns about
+// those problems. The --quality option applies the stricter check without the better label placement,
+// so the editor writes the profile into the code instead.
+const STRICT_QUALITY = 'showcase';
+const BASIC_QUALITY = 'standard';
+
+/**
+ * The code with meta.quality_profile set to the given profile.
+ * Code without a meta object is left as written, so Archify reports the missing fields itself.
+ */
+export const withQualityProfile = (content, quality) => {
+    const code = JSON.parse(content);
+    const { meta } = code;
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return content;
+    return JSON.stringify({ ...code, meta: { ...meta, quality_profile: quality } }, null, 2);
+};
+
+/** True when the code chooses its own layout check in meta.quality_profile, which the editor then leaves alone. */
+export const setsQualityProfile = (content) => {
+    try {
+        const { meta } = JSON.parse(content);
+        return !!meta && typeof meta === 'object' && !Array.isArray(meta) && 'quality_profile' in meta;
+    } catch (e) {
+        return false;
+    }
+};
+
+// One Archify diagnostic line: "[code] message Fix: advice". Archify can repeat the code at the start.
+const DIAGNOSTIC_LINE = /^((?:\[[\w/.-]+\]\s*)+)(.*)$/;
+
+/**
+ * The layout problems the stricter check found, as { code, message } pairs, one for each problem.
+ * Archify ends each line with its advice after "Fix:"; the advice is dropped when the message already holds it.
+ */
+export const layoutWarnings = (output, tempDir = '') => {
+    const lines = (tempDir ? output.split(tempDir).join('') : output).split('\n').map(l => l.trim());
+    const warnings = [];
+    for (const line of lines) {
+        const match = DIAGNOSTIC_LINE.exec(line);
+        if (!match) continue;
+        const code = /\[([\w/.-]+)\]/.exec(match[1])[1];
+        let message = match[2].trim();
+        const fix = message.lastIndexOf(' Fix: ');
+        if (fix >= 0 && message.slice(0, fix).includes(message.slice(fix + 6).trim())) message = message.slice(0, fix);
+        if (!warnings.some(w => w.code === code && w.message === message)) warnings.push({ code, message });
+    }
+    if (!warnings.length && output.trim()) warnings.push({ code: 'layout', message: readableError(output, tempDir) });
+    return warnings;
+};
+
 /**
  * Draw Archify code as a standalone HTML page.
- * @returns {Promise<{ok: true, html: string} | {ok: false, code: string, error: string, line?: number|null}>}
+ *
+ * The editor first draws with Archify's stricter layout check. When that check rejects the layout,
+ * the editor draws again with the standard check and returns the stricter check's findings as
+ * warnings, so the diagram still appears and the preview can say what to fix. Code that sets
+ * meta.quality_profile is drawn once, with the check that the code chooses.
+ * @returns {Promise<{ok: true, html: string, warnings: {code: string, message: string}[]} | {ok: false, code: string, error: string, line?: number|null}>}
  */
 export async function renderArchifyDocument(content, { home = findArchifyHome() } = {}) {
     const doc = readArchifyDocument(content);
@@ -76,21 +133,33 @@ export async function renderArchifyDocument(content, { home = findArchifyHome() 
     try {
         const input = path.join(tempDir, 'diagram.json');
         const output = path.join(tempDir, 'diagram.html');
-        await fs.writeFile(input, withoutNamePanel(content), 'utf8');
+        const code = withoutNamePanel(content);
 
         // The diagram kind comes from a fixed list, and the code travels in a file, so the command line holds no user text
-        const { error, stdout, stderr } = await run(
-            process.execPath,
-            [path.join(home, 'bin', 'archify.mjs'), 'render', doc.type, input, output],
-            { cwd: tempDir, timeout: RENDER_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }
-        );
-        if (error) {
-            if (error.killed) return { ok: false, code: 'timeout', error: 'Archify took longer than 30 seconds to draw the diagram.' };
-            return { ok: false, code: 'render-failed', error: readableError(`${stderr}\n${stdout}`, tempDir) };
-        }
-        const html = await fs.readFile(output, 'utf8');
+        const draw = async (quality) => {
+            await fs.writeFile(input, quality ? withQualityProfile(code, quality) : code, 'utf8');
+            return run(
+                process.execPath,
+                [path.join(home, 'bin', 'archify.mjs'), 'render', doc.type, input, output],
+                { cwd: tempDir, timeout: RENDER_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }
+            );
+        };
+        const failed = ({ error, stdout, stderr }) => error.killed
+            ? { ok: false, code: 'timeout', error: 'Archify took longer than 30 seconds to draw the diagram.' }
+            : { ok: false, code: 'render-failed', error: readableError(`${stderr}\n${stdout}`, tempDir) };
         // The drawn page names no tool anywhere in its markup
-        return { ok: true, html: withoutRendererCredit(html) };
+        const drawn = async (warnings) => ({ ok: true, html: withoutRendererCredit(await fs.readFile(output, 'utf8')), warnings });
+
+        const authorChoice = setsQualityProfile(content);
+        const strict = await draw(authorChoice ? null : STRICT_QUALITY);
+        if (!strict.error) return drawn([]);
+        if (authorChoice || strict.error.killed) return failed(strict);
+
+        // The stricter check rejected the code. A broken schema fails the standard check too, and the
+        // preview shows that error as before; a layout problem draws, with the findings as warnings.
+        const basic = await draw(BASIC_QUALITY);
+        if (basic.error) return failed(basic);
+        return drawn(layoutWarnings(`${strict.stderr}\n${strict.stdout}`, tempDir));
     } finally {
         await fs.rm(tempDir, { recursive: true, force: true });
     }

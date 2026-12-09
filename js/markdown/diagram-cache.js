@@ -36,8 +36,9 @@ export const cachedDiagram = (render, code) => {
 /**
  * Draw a diagram, or return the drawing already made for the same code.
  * @param {string} render  the renderer type from diagramForFence
- * @returns {Promise<{ svg: string|null, html: string|null, error: string|null, errorLine: number|null }>}
+ * @returns {Promise<{ svg: string|null, html: string|null, error: string|null, errorLine: number|null, warnings: {code: string, message: string}[] }>}
  *   html is a whole page, which Archify returns instead of an SVG.
+ *   warnings lists the layout problems Archify found in a diagram it still drew.
  *   errorLine counts from the first line of the diagram's code
  */
 export const renderDiagram = (render, code) => {
@@ -57,7 +58,8 @@ export const renderDiagram = (render, code) => {
                 svg,
                 html,
                 error: message || (svg || html ? null : 'The diagram server returned no drawing.'),
-                errorLine: result.errorLine ? result.errorLine - (wrapped ? 1 : 0) : null
+                errorLine: result.errorLine ? result.errorLine - (wrapped ? 1 : 0) : null,
+                warnings: result.warnings || []
             };
             // A dropped connection is not a fault in the code, so the next attempt tries again.
             // The same goes for a missing Archify renderer, which starts with the editor's server.
@@ -67,7 +69,7 @@ export const renderDiagram = (render, code) => {
             }
             return drawing;
         })
-        .catch((e) => ({ svg: null, html: null, error: e?.message || String(e), errorLine: null }))
+        .catch((e) => ({ svg: null, html: null, error: e?.message || String(e), errorLine: null, warnings: [] }))
         .finally(() => pending.delete(key));
     pending.set(key, work);
     return work;
