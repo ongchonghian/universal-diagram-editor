@@ -2,7 +2,7 @@
 import { KROKI_BASE_URL, DIAGRAM_TYPES } from '../config.js';
 import { parseError } from '../error-diagnostics/index.js';
 import { lineInCode, cleanErrorMessage } from '../notations.js';
-import pako from 'pako';
+import * as pako from 'pako';
 import mermaid from 'mermaid';
 import { renderArchify, isArchifyDocument } from './archify.js';
 
