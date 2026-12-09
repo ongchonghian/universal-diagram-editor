@@ -22,11 +22,11 @@ describe('parseVersionsFromHtml', () => {
         expect(versions.react).toBeUndefined();
     });
 
-    it('finds only libraries that the real index.html loads', () => {
+    it('finds only the CDN libraries that the real index.html loads', () => {
         const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
         const versions = parseVersionsFromHtml(indexHtml);
-        expect(versions.react).toBeUndefined();
-        expect(versions['react-dom']).toBeUndefined();
+        // The app uses these three from the CDN: icons, the Monaco loader and the Mermaid parser
+        expect(Object.keys(versions).sort()).toEqual(['fontawesome', 'mermaid-ast', 'monaco']);
     });
 });
 
