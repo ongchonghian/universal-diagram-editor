@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { getStarterCode } from '../js/notations.js';
 import { ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
-import { findArchifyHome, renderArchifyDocument, withoutRendererCredit, ARCHIFY_MISSING_MESSAGE } from './archify-render.js';
+import { findArchifyHome, renderArchifyDocument, withoutNamePanel, withoutRendererCredit, ARCHIFY_MISSING_MESSAGE } from './archify-render.js';
 import { archifyMiddleware } from './vite-plugin-archify.js';
 import { ARCHIFY_STARTERS } from '../js/markdown/archify-starters.js';
 
@@ -37,6 +37,18 @@ describe('findArchifyHome', () => {
         } finally {
             fs.rmSync(userHome, { recursive: true, force: true });
         }
+    });
+});
+
+describe('withoutNamePanel', () => {
+    it('turns the name panel off, and keeps every other field', () => {
+        const code = { schema_version: 1, diagram_type: 'tree', meta: { title: 'Plan', feedback_links: true }, nodes: [] };
+        expect(JSON.parse(withoutNamePanel(JSON.stringify(code)))).toEqual({ ...code, meta: { title: 'Plan', feedback_links: false } });
+    });
+
+    it('leaves code without a meta object as written, so Archify reports what is missing', () => {
+        const code = '{ "schema_version": 1, "diagram_type": "tree", "nodes": [] }';
+        expect(withoutNamePanel(code)).toBe(code);
     });
 });
 
@@ -74,19 +86,27 @@ describe('renderArchifyDocument', () => {
         expect(result.code).toBe('invalid-document');
     });
 
-    it.skipIf(!installed)('leaves every mention of Archify out of the page when the code turns off its name panel', async () => {
+    it.skipIf(!installed).each([
+        ['leaves the name panel on', undefined],
+        ['turns the name panel off', false],
+        ['asks for the name panel', true]
+    ])('leaves every mention of Archify out of the page when the code %s', async (_, feedbackLinks) => {
         const code = JSON.parse(TREE);
-        code.meta = { ...code.meta, feedback_links: false };
+        if (feedbackLinks !== undefined) code.meta = { ...code.meta, feedback_links: feedbackLinks };
         const result = await renderArchifyDocument(JSON.stringify(code));
         expect(result.ok).toBe(true);
         const markup = result.html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
         expect(markup).not.toContain('Archify');
-    });
+        expect(result.html).toContain('Online shop');
+    }, 60000);
 
-    it.skipIf(!installed)('keeps the page as drawn when the code leaves the name panel on', async () => {
-        const result = await renderArchifyDocument(TREE);
-        expect(result.html).toContain('diagram-guide-credit"');
-    });
+    it.skipIf(!installed)('still names the faulty field when the code breaks Archify\'s rules', async () => {
+        const code = JSON.parse(TREE);
+        code.nodes[0].parent = 'no-such-node';
+        const result = await renderArchifyDocument(JSON.stringify(code));
+        expect(result.ok).toBe(false);
+        expect(result.error).toContain('no-such-node');
+    }, 60000);
 
     // The Markdown editor's Insert menu offers these; each must draw as inserted
     it.skipIf(!installed).each(ARCHIFY_STARTERS.map(s => [s.kind, s]))('draws the Insert menu\'s %s starter', async (kind, starter) => {
