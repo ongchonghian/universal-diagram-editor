@@ -6,7 +6,7 @@ import { rendererAdapter } from './RendererAdapter.js';
 import {
     ARCHIFY_RENDER_PATH, ARCHIFY_UNAVAILABLE_MESSAGE,
     isArchifyDocument, readArchifyDocument, renderArchify,
-    layoutProblemTitle, layoutWarningsSummary
+    layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary
 } from './archify.js';
 
 const TREE = getStarterCode('archify');
@@ -133,5 +133,17 @@ describe('layout problem titles', () => {
     it('counts the problems in the summary', () => {
         expect(layoutWarningsSummary([{}])).toBe('1 layout problem to fix');
         expect(layoutWarningsSummary([{}, {}])).toBe('2 layout problems to fix');
+    });
+
+    it('names the overlaps that the editor finds beside a shared box', () => {
+        expect(layoutProblemTitle('shared-box/crossing')).toBe('Two connectors that share a box cross');
+        expect(layoutProblemTitle('shared-box/side-by-side')).toBe('Two connectors that share a box run side by side');
+    });
+
+    it('says which check found the problems', () => {
+        const archify = { code: 'composition/proper-crossing' }, editor = { code: 'shared-box/crossing' };
+        expect(layoutWarningsHint([archify])).toMatch(/^Archify's stricter layout check rejected this layout/);
+        expect(layoutWarningsHint([editor])).toMatch(/^Archify's layout check accepts connectors that overlap beside a box they share/);
+        expect(layoutWarningsHint([archify, editor])).toMatch(/rejected this layout.*The editor also found/);
     });
 });

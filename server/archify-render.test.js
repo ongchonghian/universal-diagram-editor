@@ -219,6 +219,46 @@ describe('renderArchifyDocument layout checks', () => {
         expect(showcase.ok).toBe(false);
         expect(showcase.error).toContain('composition/proper-crossing');
     }, 60000);
+
+    // Records travel from a source to an inbox, which keeps, delivers or fails each one.
+    // Archify routes "deliver" across "fail" beside the inbox, and across "fetch" beside the sink.
+    const pipeline = (moves = {}) => {
+        const node = (id, type, stage, row) => ({ id, type, label: id, stage, row, ...moves[id] });
+        const flow = (from, to) => ({ id: `${from}-${to}`, from, to, label: to });
+        return JSON.stringify({
+            schema_version: 1,
+            diagram_type: 'dataflow',
+            meta: { title: 'Pipeline', output: 'pipeline.html', quality_profile: 'showcase' },
+            stages: ['Send', 'Receive', 'Route', 'Consume', 'Account'].map(label => ({ label })),
+            nodes: [
+                node('source', 'external', 0, 1), node('outbox', 'backend', 0, 2), node('copy', 'backend', 1, 0),
+                node('inbox', 'backend', 1, 1), node('held', 'security', 1, 2), node('kept', 'database', 2, 0),
+                node('failed', 'database', 2, 2), node('sink', 'external', 3, 1), node('audit', 'database', 4, 2)
+            ],
+            flows: [
+                flow('source', 'outbox'), flow('outbox', 'inbox'), flow('outbox', 'copy'), flow('outbox', 'held'),
+                flow('held', 'inbox'), flow('inbox', 'kept'), flow('inbox', 'sink'), flow('inbox', 'failed'),
+                flow('failed', 'sink'), flow('failed', 'audit')
+            ]
+        });
+    };
+
+    it.skipIf(!installed)('reports Dataflow connectors that cross beside a box they share, which Archify accepts', async () => {
+        const result = await renderArchifyDocument(pipeline());
+        expect(result.ok).toBe(true);
+        const crossings = result.warnings.filter(w => w.code === 'shared-box/crossing').map(w => w.message);
+        expect(crossings).toEqual([
+            expect.stringMatching(/^"sink" \(inbox → sink\) crosses "failed" \(inbox → failed\) twice\. .*leave inbox/),
+            expect.stringMatching(/^"sink" \(inbox → sink\) crosses "sink" \(failed → sink\) twice\. .*enter sink/)
+        ]);
+    }, 60000);
+
+    it.skipIf(!installed)('reports no overlap once the boxes give each connector its own path', async () => {
+        const result = await renderArchifyDocument(pipeline({
+            source: { row: 0 }, outbox: { row: 1 }, failed: { stage: 3 }
+        }));
+        expect(result).toMatchObject({ ok: true, warnings: [] });
+    }, 60000);
 });
 
 describe('archifyMiddleware', () => {

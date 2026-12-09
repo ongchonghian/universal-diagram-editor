@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '../common.jsx';
 import { getPlantUmlSnippets } from '../../utils/plantUmlUtils.js';
 import { MERMAID_SNIPPETS } from '../../config.js';
-import { layoutProblemTitle, layoutWarningsSummary } from '../../services/archify.js';
+import { layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary } from '../../services/archify.js';
 
 /**
  * The layout problems Archify's stricter check found in a diagram that still drew, above the diagram.
@@ -13,7 +13,7 @@ export const LayoutWarnings = ({ warnings }) => (
         <summary className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
             <i className="fas fa-exclamation-triangle text-amber-600" aria-hidden="true"></i>
             <span className="font-semibold whitespace-nowrap">{layoutWarningsSummary(warnings)}</span>
-            <span className="text-amber-700 truncate min-w-0">Archify's stricter layout check rejected this layout, so the diagram is drawn with the standard check.</span>
+            <span className="text-amber-700 truncate min-w-0">{layoutWarningsHint(warnings)}</span>
             <i className="fas fa-chevron-down ml-auto text-[10px] text-amber-600 transition-transform group-open:rotate-180" aria-hidden="true"></i>
         </summary>
         <ul className="px-3 pb-3 space-y-2 max-h-48 overflow-auto ui-scroll">
