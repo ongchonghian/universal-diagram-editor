@@ -6,14 +6,16 @@ const MOD = isMac ? '⌘' : 'Ctrl+';
 const SHIFT = isMac ? '⇧' : 'Shift+';
 
 // Diagram blocks the Insert menu offers; `$0…$0` marks the text selected after inserting
-const DIAGRAMS = [
+export const DIAGRAMS = [
     { label: 'Mermaid flowchart', block: '```mermaid\nflowchart LR\n    A[$0Start$0] --> B{Decision}\n    B -- Yes --> C[Do the work]\n    B -- No --> D[Stop]\n```' },
     { label: 'Mermaid sequence', block: '```mermaid\nsequenceDiagram\n    participant U as $0User$0\n    participant S as Service\n    U->>S: Request\n    S-->>U: Response\n```' },
     { label: 'Mermaid timeline', block: '```mermaid\ngantt\n    dateFormat YYYY-MM-DD\n    section $0Work$0\n    First task  :a1, 2027-01-04, 5d\n    Second task :after a1, 3d\n```' },
     { label: 'PlantUML sequence', block: '```plantuml\n@startuml\nactor $0User$0\nUser -> Service: Request\nService --> User: Response\n@enduml\n```' },
     { label: 'GraphViz graph', block: '```dot\ndigraph {\n    rankdir=LR;\n    "$0Start$0" -> "Middle" -> "End";\n}\n```' },
     { label: 'D2 diagram', block: '```d2\n$0user$0 -> api: Request\napi -> database: Query\n```' },
-    { label: 'Vega-Lite chart', block: '```vega-lite\n{\n  "data": {"values": [{"month": "Jan", "orders": 28}, {"month": "Feb", "orders": 55}, {"month": "Mar", "orders": 43}]},\n  "mark": "bar",\n  "encoding": {\n    "x": {"field": "month", "type": "ordinal", "sort": null},\n    "y": {"field": "orders", "type": "quantitative"}\n  }\n}\n```' }
+    { label: 'Vega-Lite chart', block: '```vega-lite\n{\n  "data": {"values": [{"month": "Jan", "orders": 28}, {"month": "Feb", "orders": 55}, {"month": "Mar", "orders": 43}]},\n  "mark": "bar",\n  "encoding": {\n    "x": {"field": "month", "type": "ordinal", "sort": null},\n    "y": {"field": "orders", "type": "quantitative"}\n  }\n}\n```' },
+    // Drawn by the editor's own server (see server/archify-render.js), so the block needs `npm run dev` or `npm run preview`
+    { label: 'Archify lifecycle', block: '```archify\n{\n  "schema_version": 3,\n  "diagram_type": "lifecycle",\n  "meta": {\n    "title": "$0Order lifecycle$0",\n    "output": "order-lifecycle.html"\n  },\n  "mainPath": [\n    "placed",\n    "paid",\n    "shipped"\n  ],\n  "states": [\n    {\n      "id": "placed",\n      "type": "start",\n      "label": "Placed"\n    },\n    {\n      "id": "paid",\n      "type": "active",\n      "label": "Paid"\n    },\n    {\n      "id": "shipped",\n      "type": "success",\n      "label": "Shipped"\n    },\n    {\n      "id": "cancelled",\n      "type": "failure",\n      "label": "Cancelled"\n    }\n  ],\n  "transitions": [\n    {\n      "id": "pay",\n      "from": "placed",\n      "to": "paid",\n      "label": "pay"\n    },\n    {\n      "id": "ship",\n      "from": "paid",\n      "to": "shipped",\n      "label": "ship"\n    },\n    {\n      "id": "cancel",\n      "from": "placed",\n      "to": "cancelled",\n      "label": "cancel"\n    }\n  ]\n}\n```' }
 ];
 
 const HEADINGS = [

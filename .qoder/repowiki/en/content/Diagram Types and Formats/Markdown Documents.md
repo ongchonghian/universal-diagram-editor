@@ -92,6 +92,8 @@ The `rehypeSourceLines` plugin in `MarkdownPreview.jsx` copies each block's firs
 ## Editing
 `MarkdownToolbar` runs commands from `format.js`: headings, bold, italic, strikethrough, inline code, links, lists, task lists, quotes, tables, code blocks, divider lines and diagram blocks. Each command takes `{ value, start, end }` and returns the same shape. `MonacoWrapper.transform()` applies the result as one undo step and sets the new selection. The commands are pure functions, so `markdown.test.js` tests them without Monaco.
 
+The **Diagram** menu inserts a starter block from `DIAGRAMS` in `MarkdownToolbar.jsx`: Mermaid, PlantUML, GraphViz, D2, Vega-Lite and an Archify lifecycle. Each starter selects one name after inserting, so the writer can type over it. The Archify starter is a ` ```archify ` block whose markers sit inside the JSON title, so the code stays valid; `archify-blocks.test.js` checks that the block parses and has the fields Archify requires (`meta.output` and `mainPath`).
+
 The keyboard shortcuts are Cmd/Ctrl+B, I, K and E, and Cmd/Ctrl+Shift+X. The toolbar registers them as Monaco actions with the precondition `editorLangId == markdown`, so the other notations keep Monaco's own keys.
 
 For Markdown, Monaco wraps lines and hides the minimap. The `options` prop on `MonacoWrapper` sets this.

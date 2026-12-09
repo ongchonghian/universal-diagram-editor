@@ -14,6 +14,7 @@ import { ARCHIFY_UNAVAILABLE_MESSAGE } from '../services/archify.js';
 import { cachedDiagram, clearDiagramCache, renderDiagram } from './diagram-cache.js';
 import { diagramForFence } from './fences.js';
 import { DiagramBlock, MIN_PAGE_WIDTH, PAGE_HEIGHT, pageScale } from '../components/markdown/DiagramBlock.jsx';
+import { DIAGRAMS } from '../components/markdown/MarkdownToolbar.jsx';
 
 const LIFECYCLE = JSON.stringify({
     schema_version: 3,
@@ -116,6 +117,28 @@ describe('DiagramBlock with an Archify page', () => {
         // The fence is on line 3, so line 2 of the diagram is line 5 of the document
         expect(out).toContain('Go to line 5');
         expect(out).not.toContain('<iframe');
+    });
+});
+
+describe('The Insert menu\'s Archify entry', () => {
+    const entry = DIAGRAMS.find(d => d.label === 'Archify lifecycle');
+
+    it('inserts an Archify block that the Archify renderer draws', () => {
+        expect(entry).toBeDefined();
+        const [fence, ...rest] = entry.block.split('\n');
+        expect(fence).toBe('```archify');
+        expect(diagramForFence('archify').render).toBe('archify');
+        expect(rest.pop()).toBe('```');
+        // The selection markers sit inside the title, so the code stays valid JSON once they go
+        const code = JSON.parse(rest.join('\n').replaceAll('$0', ''));
+        expect(code.diagram_type).toBe('lifecycle');
+        expect(code.meta.title).toBe('Order lifecycle');
+        expect(code.meta.output).toBeTruthy();
+        expect(code.mainPath.every(id => code.states.some(s => s.id === id))).toBe(true);
+    });
+
+    it('selects the diagram\'s title after inserting', () => {
+        expect(entry.block).toContain('"title": "$0Order lifecycle$0"');
     });
 });
 
