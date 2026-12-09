@@ -67,7 +67,25 @@ const LAYOUT_PROBLEM_TITLES = {
     'composition/arrowhead-collision': 'Two arrowheads overlap',
     'composition/excessive-route-detour': 'A connector takes a long detour',
     'layout/route-out-of-bounds': 'A connector runs off the page',
-    'layout/boundary-encloses-non-member': 'A boundary box encloses a component outside the boundary'
+    'layout/boundary-encloses-non-member': 'A boundary box encloses a component outside the boundary',
+    // Found by the editor's own check (server/shared-box-check.js), not by Archify
+    'shared-box/crossing': 'Two connectors that share a box cross',
+    'shared-box/side-by-side': 'Two connectors that share a box run side by side'
+};
+
+const EDITOR_CHECK = /^shared-box\//;
+
+/**
+ * One sentence on where a diagram's warnings come from: Archify's stricter check, which rejected the
+ * layout, or the editor's check for connectors that share a box, which Archify accepts.
+ */
+export const layoutWarningsHint = (warnings) => {
+    const fromEditor = warnings.some(w => EDITOR_CHECK.test(w.code));
+    const fromArchify = warnings.some(w => !EDITOR_CHECK.test(w.code));
+    const rejected = "Archify's stricter layout check rejected this layout, so the diagram is drawn with the standard check.";
+    if (!fromEditor) return rejected;
+    if (!fromArchify) return "Archify's layout check accepts connectors that overlap beside a box they share, so the editor checks for them.";
+    return `${rejected} The editor also found connectors that overlap beside a box they share.`;
 };
 
 /** A short title for one of Archify's layout problems, from its code. */
@@ -85,8 +103,9 @@ const readWarnings = (warnings) => (Array.isArray(warnings) ? warnings : [])
 
 /**
  * Ask the editor's server to draw Archify code.
- * `warnings` lists the layout problems that Archify's stricter check found in a diagram it still drew,
- * such as crossing connectors or a label on another connector, as { code, message } pairs.
+ * `warnings` lists the layout problems in a diagram that still drew, as { code, message } pairs: those that
+ * Archify's stricter check found, such as crossing connectors or a label on another connector, and the
+ * Dataflow connectors that overlap beside a box they share, which the editor's own check finds.
  * @returns {Promise<{html: string|null, error: {message: string}|null, errorLine?: number|null, warnings?: {code: string, message: string}[]}>}
  */
 export async function renderArchify(code, fetchImpl = globalThis.fetch) {

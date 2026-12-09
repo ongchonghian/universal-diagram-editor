@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readArchifyDocument } from '../js/services/archify.js';
+import { sharedBoxWarnings } from './shared-box-check.js';
 
 export const ARCHIFY_MISSING_MESSAGE =
     'The editor could not find Archify on this computer. Install the Archify skill, or set ARCHIFY_HOME to the Archify folder, then restart the editor.';
@@ -148,18 +149,36 @@ export async function renderArchifyDocument(content, { home = findArchifyHome() 
             ? { ok: false, code: 'timeout', error: 'Archify took longer than 30 seconds to draw the diagram.' }
             : { ok: false, code: 'render-failed', error: readableError(`${stderr}\n${stdout}`, tempDir) };
         // The drawn page names no tool anywhere in its markup
-        const drawn = async (warnings) => ({ ok: true, html: withoutRendererCredit(await fs.readFile(output, 'utf8')), warnings });
+        // Archify's checks skip Dataflow connectors that share a box, so the editor measures those
+        // in the layout that Archify reports for the code it just drew. The input file still holds that code.
+        const sharedBoxProblems = async () => {
+            if (doc.type !== 'dataflow') return [];
+            const { error, stdout } = await run(
+                process.execPath,
+                [path.join(home, 'bin', 'archify.mjs'), 'validate', doc.type, input, '--layout-json'],
+                { cwd: tempDir, timeout: RENDER_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }
+            );
+            // The drawing stands without this extra check when Archify cannot report the layout
+            if (error) return [];
+            try { return sharedBoxWarnings(JSON.parse(stdout)); } catch (e) { return []; }
+        };
+        const drawn = async (warnings) => ({
+            ok: true,
+            html: withoutRendererCredit(await fs.readFile(output, 'utf8')),
+            warnings: [...warnings, ...await sharedBoxProblems()]
+        });
 
+        // Each "return await drawn(…)" finishes reading the temporary folder before "finally" removes it
         const authorChoice = setsQualityProfile(content);
         const strict = await draw(authorChoice ? null : STRICT_QUALITY);
-        if (!strict.error) return drawn([]);
+        if (!strict.error) return await drawn([]);
         if (authorChoice || strict.error.killed) return failed(strict);
 
         // The stricter check rejected the code. A broken schema fails the standard check too, and the
         // preview shows that error as before; a layout problem draws, with the findings as warnings.
         const basic = await draw(BASIC_QUALITY);
         if (basic.error) return failed(basic);
-        return drawn(layoutWarnings(`${strict.stderr}\n${strict.stdout}`, tempDir));
+        return await drawn(layoutWarnings(`${strict.stderr}\n${strict.stdout}`, tempDir));
     } finally {
         await fs.rm(tempDir, { recursive: true, force: true });
     }

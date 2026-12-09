@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cachedDiagram, renderDiagram } from '../../markdown/diagram-cache.js';
-import { layoutProblemTitle, layoutWarningsSummary } from '../../services/archify.js';
+import { layoutProblemTitle, layoutWarningsHint, layoutWarningsSummary } from '../../services/archify.js';
 
 // Waits this long after the last keystroke inside a diagram before drawing it again
 const REDRAW_DELAY_MS = 350;
@@ -188,7 +188,7 @@ export const DiagramBlock = ({ render, label, lang, code, line, onGoToLine }) =>
                     <summary>
                         <i className="fas fa-triangle-exclamation" aria-hidden="true"></i>
                         <span className="md-diagram-warnings-title">{layoutWarningsSummary(warnings)}</span>
-                        <span className="md-diagram-warnings-hint">Archify's stricter layout check rejected this layout, so the diagram is drawn with the standard check.</span>
+                        <span className="md-diagram-warnings-hint">{layoutWarningsHint(warnings)}</span>
                     </summary>
                     <ul>
                         {warnings.map((w, i) => (
