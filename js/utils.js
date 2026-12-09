@@ -1,6 +1,5 @@
 // Utility functions for Kroki Universal Diagram Generator
 import { DIAGRAM_TYPES } from './config.js';
-import pako from 'pako';
 import { ARCHIFY_DIAGRAM_LABELS } from './services/archify.js';
 
 
