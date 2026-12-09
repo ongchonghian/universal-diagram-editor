@@ -8,6 +8,7 @@ import { getStarterCode } from '../js/notations.js';
 import { ARCHIFY_RENDER_PATH } from '../js/services/archify.js';
 import { findArchifyHome, renderArchifyDocument, withoutRendererCredit, ARCHIFY_MISSING_MESSAGE } from './archify-render.js';
 import { archifyMiddleware } from './vite-plugin-archify.js';
+import { ARCHIFY_STARTERS } from '../js/markdown/archify-starters.js';
 
 const TREE = getStarterCode('archify');
 const installed = findArchifyHome();
@@ -86,6 +87,13 @@ describe('renderArchifyDocument', () => {
         const result = await renderArchifyDocument(TREE);
         expect(result.html).toContain('diagram-guide-credit"');
     });
+
+    // The Markdown editor's Insert menu offers these; each must draw as inserted
+    it.skipIf(!installed).each(ARCHIFY_STARTERS.map(s => [s.kind, s]))('draws the Insert menu\'s %s starter', async (kind, starter) => {
+        const result = await renderArchifyDocument(JSON.stringify(starter.doc));
+        expect(result.error).toBeUndefined();
+        expect(result.ok).toBe(true);
+    }, 60000);
 
     it.skipIf(!installed)('draws the starter diagram as a standalone page', async () => {
         const result = await renderArchifyDocument(TREE);

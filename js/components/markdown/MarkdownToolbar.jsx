@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { toggleWrap, insertLink, toggleLinePrefix, setHeading, insertBlock, tableBlock } from '../../markdown/format.js';
+import { ARCHIFY_STARTERS, archifyBlock } from '../../markdown/archify-starters.js';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -14,8 +15,8 @@ export const DIAGRAMS = [
     { label: 'GraphViz graph', block: '```dot\ndigraph {\n    rankdir=LR;\n    "$0Start$0" -> "Middle" -> "End";\n}\n```' },
     { label: 'D2 diagram', block: '```d2\n$0user$0 -> api: Request\napi -> database: Query\n```' },
     { label: 'Vega-Lite chart', block: '```vega-lite\n{\n  "data": {"values": [{"month": "Jan", "orders": 28}, {"month": "Feb", "orders": 55}, {"month": "Mar", "orders": 43}]},\n  "mark": "bar",\n  "encoding": {\n    "x": {"field": "month", "type": "ordinal", "sort": null},\n    "y": {"field": "orders", "type": "quantitative"}\n  }\n}\n```' },
-    // Drawn by the editor's own server (see server/archify-render.js), so the block needs `npm run dev` or `npm run preview`
-    { label: 'Archify lifecycle', block: '```archify\n{\n  "schema_version": 3,\n  "diagram_type": "lifecycle",\n  "meta": {\n    "title": "$0Order lifecycle$0",\n    "output": "order-lifecycle.html"\n  },\n  "mainPath": [\n    "placed",\n    "paid",\n    "shipped"\n  ],\n  "states": [\n    {\n      "id": "placed",\n      "type": "start",\n      "label": "Placed"\n    },\n    {\n      "id": "paid",\n      "type": "active",\n      "label": "Paid"\n    },\n    {\n      "id": "shipped",\n      "type": "success",\n      "label": "Shipped"\n    },\n    {\n      "id": "cancelled",\n      "type": "failure",\n      "label": "Cancelled"\n    }\n  ],\n  "transitions": [\n    {\n      "id": "pay",\n      "from": "placed",\n      "to": "paid",\n      "label": "pay"\n    },\n    {\n      "id": "ship",\n      "from": "paid",\n      "to": "shipped",\n      "label": "ship"\n    },\n    {\n      "id": "cancel",\n      "from": "placed",\n      "to": "cancelled",\n      "label": "cancel"\n    }\n  ]\n}\n```' }
+    // Drawn by the editor's own server (see server/archify-render.js), so these need `npm run dev` or `npm run preview`
+    ...ARCHIFY_STARTERS.map(starter => ({ label: starter.label, group: 'Archify', block: archifyBlock(starter) }))
 ];
 
 const HEADINGS = [
@@ -39,6 +40,15 @@ const ToolButton = ({ icon, label, shortcut, onClick, disabled }) => (
 );
 
 const Divider = () => <span className="w-px h-5 bg-slate-200 mx-1 shrink-0" aria-hidden="true"></span>;
+
+/** Splits menu items into runs that share a `group`, in order; items with no group form a run of their own. */
+export const menuGroups = (items) => items.reduce((runs, item) => {
+    const group = item.group || null;
+    const last = runs[runs.length - 1];
+    if (last && last.group === group) last.entries.push(item);
+    else runs.push({ group, entries: [item] });
+    return runs;
+}, []);
 
 /** A button that opens a short list of choices. Escape or a click elsewhere closes it. */
 const MenuButton = ({ icon, label, items, onPick, disabled, wide }) => {
@@ -92,18 +102,29 @@ const MenuButton = ({ icon, label, items, onPick, disabled, wide }) => {
             </button>
             {open && (
                 // No entrance animation: a menu appears at once, so it never feels slow
-                <div ref={listRef} role="menu" aria-label={label} style={{ top: open.top, left: open.left }} className={`fixed z-40 ${wide ? 'min-w-[200px]' : 'min-w-[150px]'} bg-white rounded-lg shadow-lg ring-1 ring-slate-900/10 py-1`}>
-                    {items.map(item => (
-                        <button
-                            key={item.label}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => { setOpen(null); onPick(item); }}
-                            className={`w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none ${item.className || 'text-[13px]'}`}
-                        >
-                            {item.label}
-                        </button>
-                    ))}
+                // A long menu scrolls inside the window instead of running off its bottom edge
+                <div ref={listRef} role="menu" aria-label={label} style={{ top: open.top, left: open.left, maxHeight: `calc(100vh - ${open.top + 8}px)` }} className={`fixed z-40 ${wide ? 'min-w-[200px]' : 'min-w-[150px]'} overflow-y-auto bg-white rounded-lg shadow-lg ring-1 ring-slate-900/10 py-1`}>
+                    {menuGroups(items).map(({ group, entries }) => {
+                        const buttons = entries.map(item => (
+                            <button
+                                key={item.label}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => { setOpen(null); onPick(item); }}
+                                className={`w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none ${item.className || 'text-[13px]'}`}
+                            >
+                                {item.label}
+                            </button>
+                        ));
+                        return group
+                            ? (
+                                <div key={group} role="group" aria-label={group} className="mt-1 pt-1 border-t border-slate-100">
+                                    <div aria-hidden="true" className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{group}</div>
+                                    {buttons}
+                                </div>
+                            )
+                            : <React.Fragment key="ungrouped">{buttons}</React.Fragment>;
+                    })}
                 </div>
             )}
         </div>

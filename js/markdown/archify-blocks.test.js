@@ -14,7 +14,8 @@ import { ARCHIFY_UNAVAILABLE_MESSAGE } from '../services/archify.js';
 import { cachedDiagram, clearDiagramCache, renderDiagram } from './diagram-cache.js';
 import { diagramForFence } from './fences.js';
 import { DiagramBlock, MIN_PAGE_WIDTH, PAGE_HEIGHT, pageScale } from '../components/markdown/DiagramBlock.jsx';
-import { DIAGRAMS } from '../components/markdown/MarkdownToolbar.jsx';
+import { DIAGRAMS, menuGroups } from '../components/markdown/MarkdownToolbar.jsx';
+import { ARCHIFY_STARTERS, archifyBlock } from './archify-starters.js';
 
 const LIFECYCLE = JSON.stringify({
     schema_version: 3,
@@ -120,25 +121,41 @@ describe('DiagramBlock with an Archify page', () => {
     });
 });
 
-describe('The Insert menu\'s Archify entry', () => {
-    const entry = DIAGRAMS.find(d => d.label === 'Archify lifecycle');
+describe('The Insert menu\'s Archify entries', () => {
+    const KINDS = ['architecture', 'workflow', 'sequence', 'dataflow', 'lifecycle', 'erd', 'class', 'tree', 'timeline', 'waterfall'];
+    const entries = DIAGRAMS.filter(d => d.group === 'Archify');
 
-    it('inserts an Archify block that the Archify renderer draws', () => {
-        expect(entry).toBeDefined();
-        const [fence, ...rest] = entry.block.split('\n');
+    it('offers one starter for each kind Archify draws, together under an Archify heading', () => {
+        expect(ARCHIFY_STARTERS.map(s => s.kind)).toEqual(KINDS);
+        expect(entries.map(e => e.label)).toEqual(ARCHIFY_STARTERS.map(s => s.label));
+        const groups = menuGroups(DIAGRAMS);
+        expect(groups.filter(g => g.group === 'Archify')).toHaveLength(1);
+        expect(groups[groups.length - 1].entries).toEqual(entries);
+    });
+
+    it.each(ARCHIFY_STARTERS.map(s => [s.kind, s]))('inserts a %s block that the Archify renderer draws', (kind, starter) => {
+        const block = archifyBlock(starter);
+        const [fence, ...rest] = block.split('\n');
         expect(fence).toBe('```archify');
         expect(diagramForFence('archify').render).toBe('archify');
         expect(rest.pop()).toBe('```');
         // The selection markers sit inside the title, so the code stays valid JSON once they go
+        expect(block).toContain(`"title": "$0${starter.doc.meta.title}$0"`);
         const code = JSON.parse(rest.join('\n').replaceAll('$0', ''));
-        expect(code.diagram_type).toBe('lifecycle');
-        expect(code.meta.title).toBe('Order lifecycle');
+        expect(code.diagram_type).toBe(kind);
         expect(code.meta.output).toBeTruthy();
-        expect(code.mainPath.every(id => code.states.some(s => s.id === id))).toBe(true);
+        // The drawn page leaves out Archify's name panel
+        expect(code.meta.feedback_links).toBe(false);
     });
+});
 
-    it('selects the diagram\'s title after inserting', () => {
-        expect(entry.block).toContain('"title": "$0Order lifecycle$0"');
+describe('menuGroups', () => {
+    it('keeps the order, and groups only neighbouring items that share a group', () => {
+        const runs = menuGroups([{ label: 'a' }, { label: 'b' }, { label: 'c', group: 'X' }, { label: 'd', group: 'X' }]);
+        expect(runs).toEqual([
+            { group: null, entries: [{ label: 'a' }, { label: 'b' }] },
+            { group: 'X', entries: [{ label: 'c', group: 'X' }, { label: 'd', group: 'X' }] }
+        ]);
     });
 });
 
