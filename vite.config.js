@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { archifyPlugin } from './server/vite-plugin-archify.js';
+import { npmVersionsPlugin } from './server/vite-plugin-npm-versions.js';
 
 export default defineConfig({
   // archifyPlugin: the server draws Archify diagrams with the Archify renderer installed on this computer
-  plugins: [react(), archifyPlugin()],
+  // npmVersionsPlugin: the Library updates panel reads the installed npm versions from virtual:npm-versions
+  plugins: [react(), archifyPlugin(), npmVersionsPlugin()],
   server: {
     port: 3000,
     open: true

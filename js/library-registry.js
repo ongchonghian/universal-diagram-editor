@@ -324,19 +324,20 @@ export function parseVersionsFromHtml(html) {
         if (match && match[1]) {
             versions[id] = match[1];
         } else {
-            // Fallback: try to find version in any URL containing the package name
+            // Fallback: find the version in any URL for this package on its CDN.
+            // Each pattern starts at the CDN host, so 'react@' can't match inside '@xyflow/react@'.
             const packageName = lib.package.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             let fallbackRegex;
-            
+
             if (lib.cdn === CDN_TYPES.CDNJS) {
-                // cdnjs: /package/version/
-                fallbackRegex = new RegExp(`/${packageName}/([\\d.]+)/`, 'i');
+                // cdnjs: /ajax/libs/package/version/
+                fallbackRegex = new RegExp(`/ajax/libs/${packageName}/([\\d.]+)/`, 'i');
             } else if (lib.cdn === CDN_TYPES.UNPKG) {
-                // unpkg: @version/ or @version?
-                fallbackRegex = new RegExp(`${packageName}@([^/?"']+)`, 'i');
+                // unpkg: unpkg.com/package@version/ or @version?
+                fallbackRegex = new RegExp(`unpkg\\.com/${packageName}@([^/?"']+)`, 'i');
             } else if (lib.cdn === CDN_TYPES.ESMSH || lib.cdn === CDN_TYPES.JSR) {
-                // esm.sh: @version? or @version'
-                fallbackRegex = new RegExp(`${packageName}@([^?'"]+)`, 'i');
+                // esm.sh: esm.sh/package@version or esm.sh/jsr/package@version
+                fallbackRegex = new RegExp(`esm\\.sh/(?:jsr/)?${packageName}@([^?'"]+)`, 'i');
             }
             
             if (fallbackRegex) {
