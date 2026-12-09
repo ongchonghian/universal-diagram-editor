@@ -74,9 +74,10 @@ class UpdateManager {
             // Check for updates using actual versions from HTML
             const results = await checkAllUpdates({ actualVersions });
             
-            // Filter to only show libraries with updates
+            // Only list libraries that index.html actually loads: applyUpdates
+            // rewrites index.html, so an update for any other library changes nothing.
             this.availableUpdates = results
-                .filter(r => r.hasUpdate)
+                .filter(r => r.hasUpdate && actualVersions[r.id] !== undefined)
                 .map(r => {
                     const ignored = this.isIgnored(r.id, r.latest);
                     return {
@@ -264,6 +265,24 @@ class UpdateManager {
         this.notify();
 
         return { success: true, changes, summary };
+    }
+
+    /**
+     * Apply exactly the given updates: select them, deselect the rest, then
+     * run applyUpdates (which downloads a rewritten index.html).
+     * @param {Array} updates - Update objects from checkForUpdates, matched by id (or key)
+     */
+    async updateAll(updates) {
+        if (!updates || updates.length === 0) {
+            throw new Error('No updates to apply');
+        }
+
+        const ids = new Set(updates.map(u => u.id || u.key));
+        this.availableUpdates.forEach(u => {
+            u.selected = ids.has(u.id);
+        });
+
+        return this.applyUpdates();
     }
 
     /**
