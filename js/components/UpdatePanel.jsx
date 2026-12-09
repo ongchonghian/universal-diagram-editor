@@ -37,11 +37,13 @@ export const UpdatePanel = ({ isOpen, onClose }) => {
         setUpdating(true);
         setStatus('Updating the libraries…');
         try {
-            await updateManager.updateAll(updates);
-            setStatus('The libraries are updated. The page reloads now.');
-            setTimeout(() => {
-                window.location.reload();
-            }, 1000);
+            const { changes } = await updateManager.updateAll(updates);
+            if (changes.length === 0) {
+                setStatus('index.html already uses these versions, so the download has no changes.');
+            } else {
+                setUpdates([]);
+                setStatus('Your browser downloaded index-updated.html. Replace index.html with that file, then reload the page.');
+            }
         } catch (err) {
             setStatus(`The update failed: ${err.message}`);
         } finally {
@@ -82,7 +84,7 @@ export const UpdatePanel = ({ isOpen, onClose }) => {
             </div>
 
             <ModalFooter className="justify-between">
-                <span className="text-xs text-slate-500">Updating rewrites the library versions in config.js.</span>
+                <span className="text-xs text-slate-500">Update all downloads a copy of index.html with the new versions.</span>
                 <div className="flex gap-2">
                     <Button variant="ghost" onClick={checkUpdates} disabled={checking || updating}>
                         Check again
