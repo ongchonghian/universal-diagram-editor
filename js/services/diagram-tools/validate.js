@@ -18,6 +18,7 @@
 import { rendererAdapter } from '../RendererAdapter.js';
 import { createBpmnModdle } from '../../utils/bpmn-moddle.js';
 import { findDiagramBlocks } from '../../markdown/fences.js';
+import { ARCHIFY_UNAVAILABLE_MESSAGE } from '../archify.js';
 
 const NETWORK_ERROR = /failed to fetch|fetch failed|networkerror|load failed|network request failed|^HTTP (429|5\d\d)\b/i;
 
@@ -137,6 +138,8 @@ async function validateWithKroki(code, type) {
     if (NETWORK_ERROR.test(message)) {
         return result('unverified', { error: `The diagram server could not be reached (${message}), so the code is not verified.` });
     }
+    // Archify is drawn by the editor's own server; without that server the code is not checked
+    if (message === ARCHIFY_UNAVAILABLE_MESSAGE) return result('unverified', { error: message });
     const shortMessage = message.length > 500 ? `${message.slice(0, 500)}...` : message;
     return invalid(shortMessage, { line: rendered.errorLine ?? lineFromMessage(message) });
 }

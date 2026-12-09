@@ -70,6 +70,15 @@ describe('HTML inside a document', () => {
         expect(out).toContain('type="checkbox"');
         expect(out).toContain('<p data-line="3">Para</p>');
     });
+
+    it('leaves an ```archify block as plain text for the diagram block to draw', () => {
+        const json = '{ "diagram_type": "lifecycle", "states": [] }';
+        const archify = html('```archify\n' + json + '\n```');
+        expect(archify).toContain('class="language-archify"');
+        expect(archify).not.toContain('hljs-');
+        // The same JSON in an ordinary block is highlighted
+        expect(html('```json\n' + json + '\n```')).toContain('hljs-');
+    });
 });
 
 describe('frontmatter', () => {

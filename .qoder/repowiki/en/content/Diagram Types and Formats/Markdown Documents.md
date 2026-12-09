@@ -10,6 +10,8 @@
 - [markdown/templates.js](file://js/markdown/templates.js)
 - [markdown/pipeline.js](file://js/markdown/pipeline.js)
 - [markdown/frontmatter.js](file://js/markdown/frontmatter.js)
+- [markdown/export-html.js](file://js/markdown/export-html.js)
+- [services/archify.js](file://js/services/archify.js)
 - [components/markdown/FrontmatterPanel.jsx](file://js/components/markdown/FrontmatterPanel.jsx)
 - [components/markdown/MarkdownPreview.jsx](file://js/components/markdown/MarkdownPreview.jsx)
 - [components/markdown/DiagramBlock.jsx](file://js/components/markdown/DiagramBlock.jsx)
@@ -21,7 +23,7 @@
 </cite>
 
 ## Introduction
-Markdown is a notation in the **Documents** group. A Markdown document is text, and any fenced code block whose language names a diagram notation is drawn in place. For example, a block that starts with ` ```mermaid ` or ` ```plantuml ` appears as the diagram, not as code.
+Markdown is a notation in the **Documents** group. A Markdown document is text, and any fenced code block whose language names a diagram notation is drawn in place. For example, a block that starts with ` ```mermaid `, ` ```plantuml ` or ` ```archify ` appears as the diagram, not as code.
 
 `DIAGRAM_TYPES.markdown` carries `isDocument: true`. Code that treats every notation as a diagram checks this flag:
 - `RendererAdapter.render()` returns `skipped` for Markdown, because the Markdown preview draws the document.
@@ -45,12 +47,21 @@ Markdown is a notation in the **Documents** group. A Markdown document is text, 
 We chose these over Streamdown, which renders Mermaid but needs Tailwind 4 and shadcn styles, and over complete editors such as Vditor. Neither option would use the app's own renderer or Kroki address.
 
 ## How a diagram block is drawn
-1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki.
-2. `DiagramBlock` asks `diagram-cache.js` for the drawing. The cache calls `rendererAdapter.render()`, so Mermaid draws in the browser and other languages go to the configured Kroki server. Finished drawings are kept in a cache of up to 80 entries. Remounting a block, or typing elsewhere in the document, then never sends an unchanged diagram to the server again. Network failures are not cached.
+1. `MarkdownPreview` overrides the `pre` element. `diagramForFence()` in `fences.js` maps the block's language to a renderer type. For example, `dot` maps to `graphviz` and `c4` maps to `c4plantuml`. Kroki-only languages such as `d2`, `dbml` and `structurizr` pass straight to Kroki. `archify` maps to the `archify` type.
+2. `DiagramBlock` asks `diagram-cache.js` for the drawing. The cache calls `rendererAdapter.render()`, so Mermaid draws in the browser, Archify goes to the editor's own server, and other languages go to the configured Kroki server. Finished drawings are kept in a cache of up to 80 entries. Remounting a block, or typing elsewhere in the document, then never sends an unchanged diagram to the server again. Network failures are not cached, and neither is a missing Archify renderer.
 3. While the writer types inside a block, the old drawing stays on screen, dimmed. The block redraws 350 ms after the last change.
 4. When drawing fails, the block shows the error, the source and **Go to line N**. N is the error's line in the whole document: the fence line plus the error's line inside the diagram.
 
 `RendererAdapter` gives each Mermaid render a unique id, using a counter, so several diagrams can draw in the same millisecond.
+
+## Archify blocks
+A ` ```archify ` block holds one Archify JSON document, the same code as the Archify notation (see Specialized Diagram Formats). Archify returns a whole viewer page instead of an SVG, so the block differs from the others in four ways:
+- The cache keeps the page as `html`, and a drawing with `html` counts as a success.
+- `DiagramBlock` shows the page in a frame with `sandbox="allow-scripts allow-downloads"`, the same sandbox as `PreviewPanel`. The sandbox never includes `allow-same-origin`, so the viewer's script cannot read the editor's stored data. The frame is 560 px tall in the document and fills the window in **Open larger**.
+- The download button saves the page as an `.html` file instead of an `.svg` file.
+- **Export as HTML** (`export-html.js`) keeps the frame and its page, with the same sandbox. The exported page has no scripts of its own; the viewer's script runs only inside the frame.
+
+The editor's server draws Archify, so a static build without that server shows the message from `ARCHIFY_UNAVAILABLE_MESSAGE` in place of the diagram. Starting the editor with `npm run dev` draws the block on the next try.
 
 ## Frontmatter
 A document may start with YAML frontmatter: a line of three dashes on line 1, the fields, and a closing line of three dashes. `remark-frontmatter` takes the block out of the Markdown, so it is not drawn as a divider and a heading, and the line numbers of the rest of the document stay true.
@@ -94,7 +105,7 @@ The toolbar's switch offers three layouts. The choice is kept in `localStorage` 
 The Monaco editor stays mounted in every layout, so its undo history survives a switch.
 
 ## Validation
-`validateDiagram(code, 'markdown')` checks each diagram block with the validator for its notation. A fault comes back with its line in the whole document. The **Fix with Smith** button and Smith's tools can therefore repair a broken diagram inside a document.
+`validateDiagram(code, 'markdown')` checks each diagram block with the validator for its notation. A fault comes back with its line in the whole document. When the Archify renderer is not running, an ` ```archify ` block counts as unverified, not invalid. The **Fix with Smith** button and Smith's tools can therefore repair a broken diagram inside a document.
 
 ## Performance
 The preview is loaded on demand. `MarkdownPreview` is about 122 KB gzipped, and the app downloads it the first time someone opens a Markdown document. Two parsers load only when a document needs them:

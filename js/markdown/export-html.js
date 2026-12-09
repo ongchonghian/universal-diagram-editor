@@ -1,6 +1,8 @@
 // Export the Markdown reading view as one HTML file that opens in any browser.
 // The file holds the formatted document as it looks in the preview: its text, its drawn
-// diagrams as SVG, and only the CSS rules the document uses. The file has no scripts.
+// diagrams as SVG, and only the CSS rules the document uses. The file's own page has no scripts.
+// An Archify diagram is a whole viewer page, so the file keeps that page in its sandboxed frame,
+// as the preview shows it. The viewer's script runs inside the frame and cannot reach the file.
 
 const FONT_AWESOME_CSS = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css';
 const katexCss = (version) => `https://cdn.jsdelivr.net/npm/katex@${version}/dist/katex.min.css`;

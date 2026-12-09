@@ -4,11 +4,12 @@
 // text above it changes. The cache means an unchanged diagram never goes back to the server, and
 // it reappears at once with no loading state.
 import { rendererAdapter } from '../services/RendererAdapter.js';
+import { ARCHIFY_UNAVAILABLE_MESSAGE } from '../services/archify.js';
 
 const MAX_ENTRIES = 80;
 const NETWORK_ERROR = /failed to fetch|fetch failed|networkerror|load failed|network request failed|^HTTP (429|5\d\d)\b/i;
 
-/** Finished drawings, newest last: key -> { svg, error, errorLine } */
+/** Finished drawings, newest last: key -> { svg, html, error, errorLine } */
 const done = new Map();
 /** Drawings in progress: key -> Promise */
 const pending = new Map();
@@ -35,7 +36,8 @@ export const cachedDiagram = (render, code) => {
 /**
  * Draw a diagram, or return the drawing already made for the same code.
  * @param {string} render  the renderer type from diagramForFence
- * @returns {Promise<{ svg: string|null, error: string|null, errorLine: number|null }>}
+ * @returns {Promise<{ svg: string|null, html: string|null, error: string|null, errorLine: number|null }>}
+ *   html is a whole page, which Archify returns instead of an SVG.
  *   errorLine counts from the first line of the diagram's code
  */
 export const renderDiagram = (render, code) => {
@@ -49,19 +51,23 @@ export const renderDiagram = (render, code) => {
         .then((result) => {
             const message = result.error?.message || null;
             const wrapped = source !== code;
+            const svg = result.svg || null;
+            const html = result.html || null;
             const drawing = {
-                svg: result.svg || null,
-                error: message || (result.svg ? null : 'The diagram server returned no drawing.'),
+                svg,
+                html,
+                error: message || (svg || html ? null : 'The diagram server returned no drawing.'),
                 errorLine: result.errorLine ? result.errorLine - (wrapped ? 1 : 0) : null
             };
-            // A dropped connection is not a fault in the code, so the next attempt tries again
-            if (!message || !NETWORK_ERROR.test(message)) {
+            // A dropped connection is not a fault in the code, so the next attempt tries again.
+            // The same goes for a missing Archify renderer, which starts with the editor's server.
+            if (!message || !(NETWORK_ERROR.test(message) || message === ARCHIFY_UNAVAILABLE_MESSAGE)) {
                 done.set(key, drawing);
                 while (done.size > MAX_ENTRIES) done.delete(done.keys().next().value);
             }
             return drawing;
         })
-        .catch((e) => ({ svg: null, error: e?.message || String(e), errorLine: null }))
+        .catch((e) => ({ svg: null, html: null, error: e?.message || String(e), errorLine: null }))
         .finally(() => pending.delete(key));
     pending.set(key, work);
     return work;

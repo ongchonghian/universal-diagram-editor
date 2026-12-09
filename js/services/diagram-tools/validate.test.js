@@ -7,6 +7,7 @@ vi.mock('../RendererAdapter.js', () => ({
 
 import { rendererAdapter } from '../RendererAdapter.js';
 import { validateDiagram, checkMermaidTimeline, hasBpmnLayout, isPlantUmlC4 } from './validate.js';
+import { ARCHIFY_UNAVAILABLE_MESSAGE } from '../archify.js';
 
 const BPMN_NO_LAYOUT = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D1" targetNamespace="http://example.com">
@@ -183,5 +184,19 @@ describe('validateDiagram: Markdown', () => {
     it('adds the PlantUML start and end lines to a C4 block that leaves them out', async () => {
         await validateDiagram(doc('```c4plantuml\nPerson(a, "A")\n```'), 'markdown');
         expect(rendererAdapter.render).toHaveBeenCalledWith('@startuml\nPerson(a, "A")\n@enduml', 'c4');
+    });
+
+    it('checks an ```archify block with the Archify renderer', async () => {
+        rendererAdapter.render.mockResolvedValue({ svg: null, html: '<p>page</p>', error: null });
+        const v = await validateDiagram(doc('```archify\n{ "diagram_type": "tree" }\n```'), 'markdown');
+        expect(v.status).toBe('valid');
+        expect(rendererAdapter.render).toHaveBeenCalledWith('{ "diagram_type": "tree" }', 'archify');
+    });
+
+    it('leaves an ```archify block unverified when the Archify renderer is not running', async () => {
+        rendererAdapter.render.mockResolvedValue({ svg: null, html: null, error: { message: ARCHIFY_UNAVAILABLE_MESSAGE } });
+        const v = await validateDiagram(doc('```archify\n{ "diagram_type": "tree" }\n```'), 'markdown');
+        expect(v.status).toBe('unverified');
+        expect(v.valid).toBe(true);
     });
 });
