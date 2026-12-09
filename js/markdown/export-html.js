@@ -133,7 +133,8 @@ export const cleanCopy = (article) => {
         }
     });
 
-    copy.querySelectorAll('button, dialog, .md-diagram-tools').forEach(el => el.remove());
+    // The editor's own controls, and its notes about a diagram's layout, stay out of the file
+    copy.querySelectorAll('button, dialog, .md-diagram-tools, .md-diagram-warnings').forEach(el => el.remove());
     copy.classList.remove('is-stale');
     copy.querySelectorAll('.is-busy').forEach(el => el.classList.remove('is-busy'));
     for (const el of [copy, ...copy.querySelectorAll('[aria-busy], [data-line]')]) {

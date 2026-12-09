@@ -5,7 +5,8 @@ import { detectSpecificModel } from '../utils.js';
 import { rendererAdapter } from './RendererAdapter.js';
 import {
     ARCHIFY_RENDER_PATH, ARCHIFY_UNAVAILABLE_MESSAGE,
-    isArchifyDocument, readArchifyDocument, renderArchify
+    isArchifyDocument, readArchifyDocument, renderArchify,
+    layoutProblemTitle, layoutWarningsSummary
 } from './archify.js';
 
 const TREE = getStarterCode('archify');
@@ -67,11 +68,18 @@ describe('renderArchify', () => {
     it('posts the code to the editor\'s server and returns the page', async () => {
         const fetchImpl = vi.fn(async () => jsonResponse({ ok: true, html: '<!doctype html><p>tree</p>' }));
         const result = await renderArchify(TREE, fetchImpl);
-        expect(result).toEqual({ html: '<!doctype html><p>tree</p>', error: null });
+        expect(result).toEqual({ html: '<!doctype html><p>tree</p>', error: null, warnings: [] });
         const [url, request] = fetchImpl.mock.calls[0];
         expect(url).toBe(ARCHIFY_RENDER_PATH);
         expect(request.headers['Content-Type']).toBe('application/json');
         expect(JSON.parse(request.body)).toEqual({ content: TREE });
+    });
+
+    it('returns the layout problems the server found in a diagram it still drew', async () => {
+        const warning = { code: 'composition/label-route-clearance', message: 'label "push stock" is 0px from connections[0]' };
+        const fetchImpl = async () => jsonResponse({ ok: true, html: '<p>page</p>', warnings: [warning, { code: 'x' }, null, 'text'] });
+        const result = await renderArchify(TREE, fetchImpl);
+        expect(result).toEqual({ html: '<p>page</p>', error: null, warnings: [warning] });
     });
 
     it('returns the renderer\'s own message when the diagram cannot be drawn', async () => {
@@ -103,9 +111,27 @@ describe('renderArchify', () => {
         globalThis.fetch = async () => jsonResponse({ ok: true, html: '<p>page</p>' });
         try {
             const result = await rendererAdapter.render(TREE, 'archify');
-            expect(result).toMatchObject({ svg: null, html: '<p>page</p>', error: null });
+            expect(result).toMatchObject({ svg: null, html: '<p>page</p>', error: null, warnings: [] });
         } finally {
             globalThis.fetch = original;
         }
+    });
+});
+
+describe('layout problem titles', () => {
+    it('names the problems Archify reports most often in plain words', () => {
+        expect(layoutProblemTitle('composition/proper-crossing')).toBe('Two connectors cross');
+        expect(layoutProblemTitle('composition/label-route-clearance')).toBe('A label touches another connector');
+    });
+
+    it('falls back to a general title for a code it does not know', () => {
+        expect(layoutProblemTitle('composition/label-something-new')).toBe('A label is crowded');
+        expect(layoutProblemTitle('composition/route-something-new')).toBe('Connectors overlap');
+        expect(layoutProblemTitle('layout')).toBe('Layout problem');
+    });
+
+    it('counts the problems in the summary', () => {
+        expect(layoutWarningsSummary([{}])).toBe('1 layout problem to fix');
+        expect(layoutWarningsSummary([{}, {}])).toBe('2 layout problems to fix');
     });
 });

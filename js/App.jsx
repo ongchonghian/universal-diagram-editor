@@ -94,6 +94,7 @@ const App = () => {
         previewImage,
         svgContent,
         htmlContent,
+        previewWarnings,
         handleDownloadSvg,
         handleDownloadPng
     } = useRemoteRenderer(textInput, diagramType, editorRef, isC4PlantUML, bpmnMissingDI);
@@ -316,6 +317,7 @@ const App = () => {
                             previewImage={previewImage}
                             svgContent={svgContent}
                             htmlContent={htmlContent}
+                            previewWarnings={previewWarnings}
                             bpmnMissingDI={bpmnMissingDI}
                             onInlineAutoLayout={handleInlineAutoLayout}
                             autoLayoutProcessing={autoLayoutProcessing}

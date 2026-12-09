@@ -44,7 +44,7 @@ describe('Archify blocks in the diagram cache', () => {
     it('keeps the page Archify returns, and counts the page as a drawing', async () => {
         const drawing = await renderDiagram('archify', LIFECYCLE);
         expect(rendererAdapter.render).toHaveBeenCalledWith(LIFECYCLE, 'archify');
-        expect(drawing).toEqual({ svg: null, html: PAGE, error: null, errorLine: null });
+        expect(drawing).toEqual({ svg: null, html: PAGE, error: null, errorLine: null, warnings: [] });
         expect(cachedDiagram('archify', LIFECYCLE)).toEqual(drawing);
         await renderDiagram('archify', LIFECYCLE);
         expect(rendererAdapter.render).toHaveBeenCalledTimes(1);
@@ -71,6 +71,27 @@ describe('Archify blocks in the diagram cache', () => {
 });
 
 describe('DiagramBlock with an Archify page', () => {
+    it('lists the layout problems Archify found below the page, in a list that starts closed', async () => {
+        rendererAdapter.render.mockResolvedValue({
+            svg: null, html: PAGE, error: null,
+            warnings: [{ code: 'composition/proper-crossing', message: 'connections[0] "a" -> "d" crosses connections[1]' }]
+        });
+        await renderDiagram('archify', LIFECYCLE);
+        const doc = new DOMParser().parseFromString(renderToStaticMarkup(block()), 'text/html');
+        const note = doc.querySelector('details.md-diagram-warnings');
+        expect(note).not.toBeNull();
+        expect(note.hasAttribute('open')).toBe(false);
+        expect(note.querySelector('summary').textContent).toContain('1 layout problem to fix');
+        expect(note.textContent).toContain('Two connectors cross');
+        expect(note.textContent).toContain('connections[0] "a" -> "d" crosses connections[1]');
+        expect(doc.querySelector('iframe')).not.toBeNull();
+    });
+
+    it('shows no layout note when Archify found no problems', async () => {
+        await renderDiagram('archify', LIFECYCLE);
+        expect(renderToStaticMarkup(block())).not.toContain('md-diagram-warnings');
+    });
+
     it('shows the page in a sandboxed frame that has no access to the editor', async () => {
         await renderDiagram('archify', LIFECYCLE);
         const out = renderToStaticMarkup(block());
